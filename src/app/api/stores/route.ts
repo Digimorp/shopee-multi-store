@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, getAccessibleStoreIds, assertStoreAccess } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
+import { MAX_STORES_PER_ADMIN, normalizeStoreName, randomCodeSuffix, slugStoreCode, storeLimitMessage } from "@/lib/storeCreate";
 
 export async function GET() {
   const user = await getSessionUser();
@@ -15,16 +16,81 @@ export async function GET() {
   return NextResponse.json({ stores });
 }
 
+class StoreCreateError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+const isUniqueViolation = (e: unknown) => (e as any)?.code === "P2002";
+
+/**
+ * T-013 batch 22: Owner DAN Admin Toko boleh membuat toko.
+ * - Admin: kirim `name` saja; `code` dibuat otomatis (unik global, akhiran acak bila bentrok). Dalam SATU
+ *   transaksi: Store + UserStore(admin itu). Nama tidak boleh kembar di antara toko milik admin yang sama.
+ *   Maks MAX_STORES_PER_ADMIN toko. Pesan error tidak pernah menyebut toko admin lain.
+ * - Owner: seperti sebelumnya (boleh isi `code` sendiri), tanpa auto-link, tanpa batas.
+ * Hapus / aktif-nonaktif / menghubungkan admin lain tetap Owner (PUT, DELETE, /api/users).
+ */
 export async function POST(req: NextRequest) {
   const user = await getSessionUser();
-  if (!user || user.role !== "OWNER") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (user.role !== "OWNER" && user.role !== "ADMIN_TOKO") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const isOwner = user.role === "OWNER";
 
-  const body = await req.json();
-  if (!body.code || !body.name) {
-    return NextResponse.json({ error: "code dan name wajib diisi" }, { status: 400 });
+  const body = await req.json().catch(() => ({}));
+  const n = normalizeStoreName(body?.name);
+  if ("error" in n) return NextResponse.json({ error: n.error }, { status: 400 });
+  const name = n.name;
+
+  const ownerCode = isOwner && typeof body?.code === "string" && body.code.trim() ? body.code.trim() : null;
+
+  let store: { id: string; code: string; name: string } | null = null;
+  try {
+    for (let attempt = 0; attempt < 6 && !store; attempt++) {
+      const code = ownerCode ?? (attempt === 0 ? slugStoreCode(name) : `${slugStoreCode(name)}-${randomCodeSuffix()}`);
+      try {
+        store = await prisma.$transaction(async (tx) => {
+          if (!isOwner) {
+            const linked = await tx.userStore.count({ where: { userId: user.id } });
+            if (linked >= MAX_STORES_PER_ADMIN) throw new StoreCreateError(409, storeLimitMessage());
+            const twin = await tx.store.findFirst({
+              where: { name: { equals: name, mode: "insensitive" }, admins: { some: { userId: user.id } } },
+              select: { id: true },
+            });
+            if (twin) throw new StoreCreateError(409, "Kamu sudah punya toko dengan nama ini");
+          }
+          // Kode otomatis bentrok -> coba akhiran acak berikutnya (tanpa menyebut toko pemilik kode itu).
+          if (!ownerCode && (await tx.store.findUnique({ where: { code }, select: { id: true } }))) return null;
+          const created = await tx.store.create({ data: { code, name }, select: { id: true, code: true, name: true } });
+          if (!isOwner) await tx.userStore.create({ data: { userId: user.id, storeId: created.id } });
+          return created;
+        });
+      } catch (e) {
+        if (!isUniqueViolation(e)) throw e;
+        if (ownerCode) throw new StoreCreateError(409, "Kode toko sudah dipakai");
+        // balapan kode unik pada kode otomatis -> coba lagi dengan akhiran acak
+      }
+    }
+  } catch (e) {
+    if (e instanceof StoreCreateError) return NextResponse.json({ error: e.message }, { status: e.status });
+    throw e;
   }
-  const store = await prisma.store.create({ data: { code: body.code, name: body.name } });
-  return NextResponse.json({ store });
+  if (!store) return NextResponse.json({ error: "Gagal membuat kode toko, coba lagi" }, { status: 409 });
+
+  // Enum AuditAction hanya EDIT/DELETE (tanpa CREATE, tidak ditambah): dicatat sebagai EDIT dengan before kosong.
+  await logAudit({
+    actor: user,
+    action: "EDIT",
+    entityType: "Store",
+    entityId: store.id,
+    entityLabel: store.code,
+    storeId: store.id,
+    reason: "Tambah toko",
+    after: { name: store.name, code: store.code },
+  });
+
+  return NextResponse.json({ store: { id: store.id, code: store.code, name: store.name } });
 }
 
 export async function PUT(req: NextRequest) {

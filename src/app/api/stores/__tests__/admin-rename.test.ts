@@ -17,7 +17,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 vi.mock("@/lib/rbac", async (orig) => ({ ...(await orig<any>()), getSessionUser: async () => session.user }));
 
-import { POST, PUT, DELETE } from "@/app/api/stores/route";
+import { PUT, DELETE } from "@/app/api/stores/route";
 
 const ADMIN_A = { id: "a", name: "A", email: "a@x", role: "ADMIN_TOKO", storeIds: ["A"] };
 const req = (body: any, url = "http://t/api/stores") => ({ url, json: async () => body }) as unknown as NextRequest;
@@ -41,8 +41,8 @@ describe("Admin Toko & toko", () => {
   it("nama kosong -> 400", async () => {
     expect((await PUT(req({ id: "A", name: "  " }))).status).toBe(400);
   });
-  it("tambah / hapus toko tetap Owner -> 403", async () => {
-    expect((await POST(req({ code: "N", name: "N" }))).status).toBe(403);
+  // T-013 batch 22: Admin Toko kini BOLEH tambah toko (lihat admin-create.test.ts); hapus tetap Owner.
+  it("hapus toko tetap Owner -> 403", async () => {
     expect((await DELETE(req({}, "http://t/api/stores?id=A"))).status).toBe(403);
     expect(stores.A.isActive).toBe(true);
   });
