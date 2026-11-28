@@ -5,6 +5,7 @@ import DataTable from "@/components/DataTable";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import AiAnomalyPanel from "@/components/AiAnomalyPanel";
 import { useStores } from "@/components/StoreChips";
+import NoStoreNotice from "@/components/NoStoreNotice";
 import { formatRupiah, formatDate } from "@/lib/format";
 
 // T-013 batch 21: Produk & HPP MILIK TIAP TOKO. Pilih toko dulu (otomatis bila 1 toko, chip bila lebih),
@@ -200,7 +201,7 @@ export default function SettingsProductsPage({ role = "OWNER" }: { role?: Role }
     return (
       <div className="space-y-4">
         <h2 className="text-xl font-bold text-ink">Produk & HPP</h2>
-        <div className="card p-6 text-sm text-ink">Akun ini belum dihubungkan ke toko. Hubungi Owner.</div>
+        <NoStoreNotice />
       </div>
     );
   }

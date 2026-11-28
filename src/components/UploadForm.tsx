@@ -7,6 +7,7 @@ import type { StoreOption } from "@/types";
 import AiAnomalyPanel from "@/components/AiAnomalyPanel";
 import HppUnknownBanner from "@/components/HppUnknownBanner";
 import { Icon } from "@/components/icons";
+import NoStoreNotice from "@/components/NoStoreNotice";
 import { detectFromBuffer, UPLOAD_KIND_LABEL, type UploadKind } from "@/lib/detectUploadFile";
 
 /**
@@ -138,7 +139,7 @@ export default function UploadForm({ stores, onDone }: { stores: StoreOption[]; 
             </a>
           </>
         ) : sessionInvalid ? null : (
-          <p className="text-base text-ink">Akun kamu belum dihubungkan ke toko. Hubungi Owner.</p>
+          <NoStoreNotice variant="plain" />
         )}
       </div>
     );

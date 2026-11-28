@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { getCurrentPeriodMonth } from "@/lib/period";
 import type { StoreOption } from "@/types";
+import NoStoreNotice from "@/components/NoStoreNotice";
 
 // Satu kali fetch per muat halaman untuk data yang dipakai bersama (daftar toko, cut-off periode).
 const cache = new Map<string, Promise<any>>();
@@ -84,11 +85,7 @@ export default function StoreChips() {
       );
     }
     if ((session?.user as any)?.invalid) return null;
-    return (
-      <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
-        Akun kamu belum dihubungkan ke toko. Hubungi Owner.
-      </p>
-    );
+    return <NoStoreNotice variant="banner" />;
   }
 
   // Sama dengan dropdown lama: belum ada filter periode -> tulis bulan berjalan supaya ikut terbawa antar menu.

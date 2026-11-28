@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import DataTable from "@/components/DataTable";
 import SummaryCard from "@/components/SummaryCard";
 import PageHeader from "@/components/PageHeader";
+import { useSession } from "next-auth/react";
 import { formatDate, formatNumber, formatRupiah } from "@/lib/format";
 import {
   AGE_BUCKETS,
@@ -27,6 +28,7 @@ export default function OnProsesPage() {
   const [error, setError] = useState(false);
   // T-013 batch 16: akun tanpa toko -> keadaan kosong yang jelas, API On Proses tidak dipanggil.
   const [noStore, setNoStore] = useState(false);
+  const isOwner = (useSession().data?.user as any)?.role === "OWNER";
   const [q, setQ] = useState("");
   const [pick, setPick] = useState<Pick>(null);
 
@@ -132,9 +134,12 @@ export default function OnProsesPage() {
       </div>
 
       {noStore ? (
-        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Akun ini belum dihubungkan ke toko. Hubungi Owner.
-        </p>
+        // T-013 batch 22: Admin -> pesan + tombol sudah tampil di baris toko (PageHeader > StoreChips); tidak diulang.
+        isOwner ? (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            Akun ini belum dihubungkan ke toko. Hubungi Owner.
+          </p>
+        ) : null
       ) : error ? (
         <p className="rounded-xl bg-danger-bg px-3 py-2 text-sm text-danger-text">Data On Proses gagal dimuat.</p>
       ) : (

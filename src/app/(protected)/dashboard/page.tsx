@@ -18,6 +18,7 @@ import RecentOrdersCard from "@/components/dashboard/RecentOrdersCard";
 import QuickActions from "@/components/dashboard/QuickActions";
 import TanpaHppNote from "@/components/TanpaHppNote";
 import PageHeader from "@/components/PageHeader";
+import NoStoreNotice from "@/components/NoStoreNotice";
 import { PERIOD_BASIS_NOTE } from "@/lib/periodPicker";
 import type { TrendPoint } from "@/components/TrendChart";
 import {
@@ -193,7 +194,7 @@ export default function DashboardPage() {
               </Link>
             </>
           ) : (
-            <p className="text-base text-ink">Akun kamu belum dihubungkan ke toko. Hubungi Owner.</p>
+            <NoStoreNotice variant="plain" />
           )}
         </div>
       </div>
