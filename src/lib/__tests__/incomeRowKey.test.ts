@@ -24,7 +24,12 @@ describe("incomeRowKey", () => {
   });
   it("nilai lain yang berbeda -> kunci berbeda", () => {
     expect(incomeRowKey({ ...base, Jumlah: 50001 })).not.toBe(incomeRowKey(base));
-    expect(incomeRowKey({ ...base, "Saldo Akhir": 1 })).not.toBe(incomeRowKey(base));
+  });
+  it("batch 24: Saldo Akhir (dan aliasnya) tidak ikut kunci", () => {
+    expect(incomeRowKey({ ...base, "Saldo Akhir": 1 })).toBe(incomeRowKey(base));
+    const { "Saldo Akhir": _s, ...noSaldo } = base;
+    expect(incomeRowKey({ ...noSaldo, "  SALDO   akhir ": 9 })).toBe(incomeRowKey(base));
+    for (const h of ["Saldo", "Ending Balance", "Balance"]) expect(incomeRowKey({ ...noSaldo, [h]: 123 })).toBe(incomeRowKey(base));
   });
   it("pickNewRows: kemunculan ke-n masuk hanya bila DB punya < n", () => {
     const k = incomeRowKey(base);

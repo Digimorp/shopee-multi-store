@@ -11,8 +11,9 @@ import {
  * T-013 batch 13 (tugas X): ambil data untuk "Uang Cair periode" (rumus di src/lib/uangCairPeriode.ts).
  * - storeIds WAJIB hasil resolveFilters/assertStoreAccess (hak akses toko): Admin Toko hanya
  *   melihat entri toko miliknya.
- * - Hanya import AKTIF: tidak di-soft-delete dan tidak di-supersede (re-import periode yang sama
- *   menandai import lama isSuperseded -- sama dengan reconcile()), jadi entri tidak terhitung ganda.
+ * - Hanya import AKTIF: tidak di-soft-delete dan tidak di-supersede (sama dengan reconcile()).
+ *   Sejak T-013 batch 23 upload uang masuk per baris: baris yang sudah ada dilewati, jadi entri tidak
+ *   terhitung ganda; import lama yang dulu sudah isSuperseded tetap diabaikan.
  */
 async function loadEntries(storeIds: string[], range?: { from: Date; to: Date }): Promise<UangCairEntry[]> {
   if (storeIds.length === 0) return [];

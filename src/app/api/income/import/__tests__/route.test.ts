@@ -236,6 +236,17 @@ describe("POST /api/income/import — per baris, idempoten (batch 23)", () => {
     expect(activeEntries()).toHaveLength(7);
   });
 
+  it("batch 24: baris sama dengan Saldo Akhir berbeda di file B -> tidak masuk lagi; kembar persis tetap dua", async () => {
+    const dup = row(d(7, 5), "SN-D", 12000, 12000);
+    const a = await upload(xlsx([...OVERLAP, dup, dup]));
+    expect(a.body).toMatchObject({ fileRows: 6, newRows: 6 });
+    const bRows = [...OVERLAP, dup, dup].map((r) => [...r.slice(0, 7), r[7] + 999] as Row);
+    const b = await upload(xlsx(bRows));
+    expect(b.body).toMatchObject({ fileRows: 6, newRows: 0, existingRows: 6, controlOk: true });
+    expect(activeEntries()).toHaveLength(6);
+    expect(activeEntries().filter((e) => e.orderSn === "SN-D")).toHaveLength(2);
+  });
+
   it("Transaksi Keluar (negatif) dan Adjustment tanpa No. Pesanan diperlakukan sama", async () => {
     const r1 = await upload(xlsx([...A_ONLY, ...OVERLAP]));
     expect(r1.body).toMatchObject({ orderRows: 5, adjustmentRows: 2 });

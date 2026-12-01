@@ -3,8 +3,11 @@ import { createHash } from "crypto";
 /**
  * T-013 batch 23: kunci baris Income Report (uang masuk per baris, idempoten).
  *
- * Kunci dihitung dari `raw` (isi baris file apa adanya) TANPA kolom Status: status transaksi bisa
- * berubah antar-file (mis. file On Proses vs file utama) padahal transaksinya sama.
+ * Kunci dihitung dari `raw` (isi baris file apa adanya) TANPA kolom Status dan Saldo Akhir: status
+ * bisa berubah antar-file (mis. file On Proses vs file utama), dan Saldo Akhir adalah saldo berjalan
+ * akun yang bisa dihitung berbeda antar-file untuk transaksi yang sama (batch 24). Pada file nyata,
+ * Tanggal + Tipe + Deskripsi + No. Pesanan + Jenis + Jumlah sudah unik; kembar persis ditangani
+ * nomor kemunculan (pickNewRows).
  * Raw di-JSON-roundtrip dulu supaya baris baru (Date/number dari xlsx) dan baris lama dari DB
  * (sudah tersimpan sebagai JSON) menghasilkan kunci yang sama persis.
  * Nilai diurutkan menurut header, dinormalisasi (trim, spasi ganda jadi satu, huruf kecil),
@@ -12,7 +15,15 @@ import { createHash } from "crypto";
  */
 const norm = (s: unknown) => String(s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 
-const EXCLUDED_HEADERS = new Set(["status", "status transaksi"]);
+// Nama header dinormalisasi sama dengan parser (trim, spasi ganda jadi satu, huruf kecil).
+const EXCLUDED_HEADERS = new Set([
+  "status",
+  "status transaksi",
+  "saldo akhir",
+  "saldo",
+  "ending balance",
+  "balance",
+]);
 
 export function incomeRowKey(raw: unknown): string {
   const obj = raw == null ? {} : JSON.parse(JSON.stringify(raw));
