@@ -7,6 +7,7 @@ import { calcProfitHpp, calcProfitAgen } from "@/lib/profit";
 import { getPeriodForDateWib } from "@/lib/period";
 import { canApplyStatus, createLineMatcher, createProductMatcher, chunk, lineOmzet } from "@/lib/uploadUpsert";
 import { OrderStatus, Prisma } from "@prisma/client";
+import { readUploadLabel } from "@/lib/uploadLabel";
 
 export async function POST(req: NextRequest) {
   const user = await getSessionUser();
@@ -22,6 +23,12 @@ export async function POST(req: NextRequest) {
 
   const periodSetting = await prisma.periodSetting.findFirst();
   const cutoffDay = periodSetting?.cutoffDay ?? 25;
+
+  // T-013 batch 25: label "Utama / On Proses" + periode laporan (opsional; dikirim -> wajib sah).
+  // Hanya disimpan di UploadLog untuk riwayat & kelengkapan; TIDAK mengubah hitungan apa pun.
+  const labelRes = await readUploadLabel((k) => form.get(k), async () => cutoffDay);
+  if ("error" in labelRes) return NextResponse.json({ error: labelRes.error }, { status: 400 });
+  const label = labelRes.label;
 
   // Aturan klasifikasi status: dari DB kalau ada, kalau kosong pakai default bawaan
   const dbRules = await prisma.statusMapping.findMany({ where: { isActive: true } });
@@ -70,6 +77,7 @@ export async function POST(req: NextRequest) {
       successRows: 0,
       failedRows: errors.length,
       errorLog: errors.length ? JSON.stringify(errors.slice(0, 50)) : null,
+      ...(label ? { kind: label.kind, periodKey: label.periodKey } : {}),
     },
   });
 
@@ -298,6 +306,8 @@ export async function POST(req: NextRequest) {
     // created + updated + unchanged + skippedLocked harus = fileRows.
     fileRows: rows.length,
     errorRows: errors.length,
+    kind: label?.kind ?? null,
+    periodKey: label?.periodKey ?? null,
     // Peringatan HPP tidak diketahui — profit baris-baris ini BELUM bisa dihitung.
     hppUnknown,
   });

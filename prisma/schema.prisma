@@ -166,6 +166,8 @@ model UploadLog {
   failedRows  Int
   errorLog    String? // JSON string ringkasan error per baris
   aiCheckResult Json? // hasil AI Anomaly Check (anomalies[] + summary + aiCheckSkipped) — info only, tidak mempengaruhi commit
+  kind        String? // T-013 batch 25: "UTAMA" | "ON_PROSES" (validasi di kode). Label saja, tidak dipakai hitungan.
+  periodKey   String? // T-013 batch 25: laporan periode apa, "YYYY-MM-DD_YYYY-MM-DD". Label saja.
   createdAt   DateTime @default(now())
   store       Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   admin       User     @relation(fields: [adminUserId], references: [id])
@@ -266,6 +268,8 @@ model IncomeImport {
   orderRows      Int       @default(0)
   adjustmentRows Int       @default(0)
   version        Int       @default(1)
+  kind           String? // T-013 batch 25: "UTAMA" | "ON_PROSES" (validasi di kode). Label saja, tidak dipakai hitungan.
+  periodKey      String? // T-013 batch 25: laporan periode apa, "YYYY-MM-DD_YYYY-MM-DD". Label saja.
   isSuperseded   Boolean   @default(false)
   supersededAt   DateTime?
   createdAt      DateTime  @default(now())

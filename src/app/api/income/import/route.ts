@@ -5,6 +5,7 @@ import { parseIncomeReportFile, type IncomeParsedEntry } from "@/lib/parseIncome
 import { incomeRowKey, countKeys, pickNewRows } from "@/lib/incomeRowKey";
 import { chunk } from "@/lib/uploadUpsert";
 import { Prisma } from "@prisma/client";
+import { readUploadLabel } from "@/lib/uploadLabel";
 
 // Import Income Report / Laporan Pendapatan Shopee — SATU FILE = SATU TOKO.
 // T-013 batch 23: uang masuk PER BARIS dan idempoten. Upload TIDAK PERNAH menandai import lama
@@ -25,6 +26,15 @@ export async function POST(req: NextRequest) {
 
   const storeIds = await assertStoreAccess(user, storeId);
   if (storeIds.length === 0) return NextResponse.json({ error: "Forbidden - toko tidak dikuasakan" }, { status: 403 });
+
+  // T-013 batch 25: label "Utama / On Proses" + periode laporan (opsional; dikirim -> wajib sah).
+  // Hanya disimpan di IncomeImport untuk riwayat & kelengkapan; TIDAK mengubah hitungan apa pun.
+  const labelRes = await readUploadLabel(
+    (k) => form.get(k),
+    async () => (await prisma.periodSetting.findFirst())?.cutoffDay ?? 25
+  );
+  if ("error" in labelRes) return NextResponse.json({ error: labelRes.error }, { status: 400 });
+  const label = labelRes.label;
 
   const buffer = Buffer.from(await file.arrayBuffer());
   const parsed = parseIncomeReportFile(buffer);
@@ -93,6 +103,7 @@ export async function POST(req: NextRequest) {
           orderRows,
           adjustmentRows: newEntries.length - orderRows,
           version: (last?.version ?? 0) + 1,
+          ...(label ? { kind: label.kind, periodKey: label.periodKey } : {}),
         },
       });
 
@@ -137,5 +148,7 @@ export async function POST(req: NextRequest) {
     existingRows: result.existingRows,
     errorRows: parsed.errors.length,
     controlOk: newRows + result.existingRows === fileRows,
+    kind: label?.kind ?? null,
+    periodKey: label?.periodKey ?? null,
   });
 }

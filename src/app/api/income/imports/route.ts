@@ -36,6 +36,8 @@ export async function GET(req: NextRequest) {
       store: i.store.code,
       fileName: i.fileName,
       version: i.version,
+      kind: i.kind ?? null, // T-013 batch 25 (data lama = null)
+      periodKey: i.periodKey ?? null,
       isSuperseded: i.isSuperseded,
       isDeleted: i.deletedAt != null,
       periodStart: i.periodStart,

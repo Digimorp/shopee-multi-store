@@ -13,5 +13,6 @@ export async function GET(req: NextRequest) {
     orderBy: { createdAt: "desc" },
     take: 100,
   });
-  return NextResponse.json({ logs });
+  // T-013 batch 25: kind & periodKey ikut (data lama = null).
+  return NextResponse.json({ logs: logs.map((l) => ({ ...l, kind: l.kind ?? null, periodKey: l.periodKey ?? null })) });
 }
