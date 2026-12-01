@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser, getAccessibleStoreIds } from "@/lib/rbac";
 
 // Riwayat import Income Report (semua versi, termasuk yang superseded).
+// T-013 batch 23: import baru tidak lagi di-supersede; totalRows = baris BARU yang masuk lewat upload itu.
 export async function GET(req: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

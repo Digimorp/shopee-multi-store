@@ -26,8 +26,10 @@ vi.mock("@/lib/prisma", () => {
       create: async ({ data }: any) => db.orders.push({ id: `o${++db.seq}`, deletedAt: null, ...data }),
       update: async ({ where, data }: any) => Object.assign(db.orders.find((o) => o.id === where.id), data),
     },
+    $executeRaw: async () => 0, // batch 23: kunci per toko (pg_advisory_xact_lock)
     incomeImport: {
       findMany: async () => [],
+      findFirst: async () => null,
       updateMany: async () => ({}),
       create: async ({ data }: any) => {
         const imp = { id: `i${++db.seq}`, ...data };
@@ -35,7 +37,10 @@ vi.mock("@/lib/prisma", () => {
         return imp;
       },
     },
-    incomeEntry: { createMany: async ({ data }: any) => db.entries.push(...data) },
+    incomeEntry: {
+      findMany: async () => db.entries.map((e) => ({ raw: e.raw })),
+      createMany: async ({ data }: any) => db.entries.push(...data),
+    },
   };
   const proxy: any = new Proxy(
     {},

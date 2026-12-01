@@ -6,6 +6,8 @@ import { logAudit } from "@/lib/audit";
 // Soft-delete 1 batch Income Report (import salah / duplikat). Entries di dalamnya otomatis
 // tidak lagi dipakai reconcile() (lihat filter `import.deletedAt: null` di reconciliation.ts).
 // Data mentah TETAP ada di DB untuk audit — tidak di-hard-delete.
+// T-013 batch 23: sejak upload uang per baris, satu import hanya berisi baris yang BARU masuk lewat
+// upload itu. Menghapusnya hanya mengeluarkan baris-baris itu; baris dari upload lain tetap terpakai.
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -24,13 +26,13 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     // body kosong = ok, reason tetap ""
   }
 
-  // Import non-superseded dengan baris order sudah dipakai reconcile() -> hapus akan
-  // mengubah status Cair pesanan-pesanan itu jadi Belum Cair lagi. Wajib alasan.
+  // Import non-superseded dengan baris order sudah dipakai reconcile() -> hapus akan mengeluarkan
+  // baris uang itu; pesanan yang hanya dibayar lewat baris itu kembali Belum Cair. Wajib alasan.
   const inUse = !imp.isSuperseded && imp.orderRows > 0;
   if (inUse && !reason) {
     return NextResponse.json(
       {
-        error: `Import ini dipakai untuk ${imp.orderRows} pesanan di Rekonsiliasi. Menghapusnya akan membuat pesanan itu kembali berstatus Belum Cair — isi alasan untuk melanjutkan.`,
+        error: `Upload ini memasukkan ${imp.orderRows} baris uang pesanan yang dipakai di Rekonsiliasi. Menghapusnya hanya mengeluarkan baris dari upload ini (baris dari upload lain tetap); pesanan yang uangnya hanya dari baris ini kembali berstatus Belum Cair — isi alasan untuk melanjutkan.`,
         inUse: true,
       },
       { status: 400 }

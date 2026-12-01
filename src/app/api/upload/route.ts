@@ -294,6 +294,10 @@ export async function POST(req: NextRequest) {
     skippedLocked,
     skippedOrFailed: totalRows - success,
     parseErrors: errors.slice(0, 20),
+    // T-013 batch 23 (kontrol total, hanya tambahan respons): baris valid terbaca & gagal dibaca.
+    // created + updated + unchanged + skippedLocked harus = fileRows.
+    fileRows: rows.length,
+    errorRows: errors.length,
     // Peringatan HPP tidak diketahui — profit baris-baris ini BELUM bisa dihitung.
     hppUnknown,
   });
