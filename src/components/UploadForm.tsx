@@ -27,23 +27,60 @@ type Item = {
   message: string;
   status: "siap" | "proses" | "berhasil" | "gagal" | "dilewati";
   resultText?: string;
+  resultBad?: boolean; // kontrol total tidak cocok -> tampil merah
   result?: any;
   error?: string;
 };
 
 // T-013 batch 12: upload pesanan idempoten -> hitungan baru / diperbarui / tidak berubah / dilewati.
-export const pesananResultText = (d: any) =>
-  typeof d.created === "number"
-    ? `Dari ${d.totalRows ?? 0} baris: ${d.created} baru, ${d.updated ?? 0} diperbarui, ${d.unchanged ?? 0} tidak berubah, ${d.skippedLocked ?? 0} dilewati (periode terkunci).` +
-      (d.statusKept > 0 ? ` ${d.statusKept} baris membawa status lebih lama dari data tersimpan; status tidak diturunkan.` : "") +
-      (d.parseErrors?.length ? ` ${d.parseErrors.length} baris tidak terbaca.` : "")
-    : `Berhasil: ${d.success ?? 0} dari ${d.totalRows ?? 0} baris diproses.` +
-      (d.skippedOrFailed > 0 ? ` ${d.skippedOrFailed} baris dilewati/gagal.` : "");
+// T-013 batch 23: kontrol total -- semua hitungan harus menutup jumlah baris file; kalau tidak, merah.
+const MISMATCH = " TIDAK COCOK, jangan dipakai dulu, hubungi Owner.";
 
-export const incomeResultText = (d: any) =>
-  `Berhasil: ${d.orderRows} baris order + ${d.adjustmentRows} adjustment (v${d.version}).` +
-  (d.supersededCount > 0 ? ` ${d.supersededCount} import lama ditandai kadaluarsa.` : "") +
-  (d.parseErrors?.length ? ` ${d.parseErrors.length} baris error.` : "");
+/** true = hitungan tidak menutup total baris file (hanya untuk respons yang punya hitungan baru). */
+export const resultMismatch = (kind: UploadKind, d: any): boolean => {
+  if (kind === "income") return typeof d?.fileRows === "number" && d.controlOk !== true;
+  if (typeof d?.created !== "number" || typeof d?.fileRows !== "number") return false;
+  return d.created + (d.updated ?? 0) + (d.unchanged ?? 0) + (d.skippedLocked ?? 0) !== d.fileRows;
+};
+
+export const pesananResultText = (d: any) => {
+  if (typeof d.created !== "number")
+    return (
+      `Berhasil: ${d.success ?? 0} dari ${d.totalRows ?? 0} baris diproses.` +
+      (d.skippedOrFailed > 0 ? ` ${d.skippedOrFailed} baris dilewati/gagal.` : "")
+    );
+  const kept = d.statusKept > 0 ? ` ${d.statusKept} baris membawa status lebih lama dari data tersimpan; status tidak diturunkan.` : "";
+  if (typeof d.fileRows !== "number")
+    return (
+      `Dari ${d.totalRows ?? 0} baris: ${d.created} baru, ${d.updated ?? 0} diperbarui, ${d.unchanged ?? 0} tidak berubah, ${d.skippedLocked ?? 0} dilewati (periode terkunci).` +
+      kept +
+      (d.parseErrors?.length ? ` ${d.parseErrors.length} baris tidak terbaca.` : "")
+    );
+  const errorRows = d.errorRows ?? 0;
+  const ignored = Math.max(0, (d.totalRows ?? 0) - d.fileRows - errorRows); // baris tanpa No. Pesanan
+  return (
+    `${d.fileRows + errorRows + ignored} baris di file: ${d.created} baru, ${d.updated ?? 0} diperbarui, ${d.unchanged ?? 0} tidak berubah, ${d.skippedLocked ?? 0} dilewati (periode terkunci), ${errorRows} gagal dibaca` +
+    (ignored > 0 ? `, ${ignored} tanpa No. Pesanan (diabaikan)` : "") +
+    "." +
+    (resultMismatch("pesanan", d) ? MISMATCH : " Cocok.") +
+    kept
+  );
+};
+
+export const incomeResultText = (d: any) => {
+  if (typeof d.fileRows !== "number")
+    return (
+      `Berhasil: ${d.orderRows} baris order + ${d.adjustmentRows} adjustment.` +
+      (d.parseErrors?.length ? ` ${d.parseErrors.length} baris error.` : "")
+    );
+  const errorRows = d.errorRows ?? 0;
+  const gagal = errorRows > 0 ? ` ${errorRows} baris gagal dibaca.` : "";
+  if (d.newRows === 0 && d.controlOk === true) return `Semua ${d.fileRows} baris sudah ada. Tidak ada yang berubah.` + gagal;
+  return (
+    `${d.fileRows + errorRows} baris di file: ${d.newRows} baru masuk, ${d.existingRows} sudah ada (dilewati), ${errorRows} gagal dibaca.` +
+    (d.controlOk === true ? " Cocok." : MISMATCH)
+  );
+};
 
 const KIND_ORDER: Record<UploadKind, number> = { pesanan: 0, income: 1 };
 
@@ -116,6 +153,7 @@ export default function UploadForm({ stores, onDone }: { stores: StoreOption[]; 
               status: "berhasil",
               result: data,
               resultText: it.kind === "pesanan" ? pesananResultText(data) : incomeResultText(data),
+              resultBad: resultMismatch(it.kind, data),
             }
           : { ...it, status: "gagal", error: data.error ?? "Upload gagal." };
       } catch {
@@ -229,7 +267,13 @@ export default function UploadForm({ stores, onDone }: { stores: StoreOption[]; 
               {!it.detected && <p className="mt-1 text-xs text-danger-text">{it.message}</p>}
               {it.status === "proses" && <p className="mt-1 text-xs text-muted">Memproses…</p>}
               {it.status === "berhasil" && (
-                <p className="mt-1 rounded-lg bg-success-bg px-2 py-1 text-xs text-success-text">{it.resultText}</p>
+                <p
+                  className={`mt-1 rounded-lg px-2 py-1 text-xs ${
+                    it.resultBad ? "bg-danger-bg font-semibold text-danger-text" : "bg-success-bg text-success-text"
+                  }`}
+                >
+                  {it.resultText}
+                </p>
               )}
               {it.status === "gagal" && <p className="mt-1 rounded-lg bg-danger-bg px-2 py-1 text-xs text-danger-text">{it.error}</p>}
               {it.status === "berhasil" && it.kind === "pesanan" && (
