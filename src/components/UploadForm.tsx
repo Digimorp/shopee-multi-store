@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import type { StoreOption } from "@/types";
@@ -8,7 +8,20 @@ import AiAnomalyPanel from "@/components/AiAnomalyPanel";
 import HppUnknownBanner from "@/components/HppUnknownBanner";
 import { Icon } from "@/components/icons";
 import NoStoreNotice from "@/components/NoStoreNotice";
-import { detectFromBuffer, UPLOAD_KIND_LABEL, type UploadKind } from "@/lib/detectUploadFile";
+import { detectFromBuffer, periodDatesFromBuffer, UPLOAD_KIND_LABEL, type UploadKind } from "@/lib/detectUploadFile";
+import UploadLabelPicker from "@/components/UploadLabelPicker";
+import { useCutoffDay } from "@/components/StoreChips";
+import { getCurrentPeriodMonth } from "@/lib/period";
+import { PERIOD_OPTIONS } from "@/lib/periodPicker";
+import {
+  autoPeriodMonth,
+  dominantPeriodMonth,
+  labelFormState,
+  periodMonthOptions,
+  uploadFields,
+  uploadLabelSummary,
+  type UploadLabelKind,
+} from "@/lib/uploadLabel";
 
 /**
  * T-013 batch 15 (bagian A): SATU form upload. Toko dipilih sekali, 1-2 file sekaligus, jenis file
@@ -28,6 +41,8 @@ type Item = {
   status: "siap" | "proses" | "berhasil" | "gagal" | "dilewati";
   resultText?: string;
   resultBad?: boolean; // kontrol total tidak cocok -> tampil merah
+  dates?: Date[]; // batch 25: tanggal di file (untuk menebak periode laporan)
+  labelText?: string | null; // batch 25: "Utama · 26 Sep - 25 Okt 2026" pada ringkasan hasil
   result?: any;
   error?: string;
 };
@@ -98,6 +113,31 @@ export default function UploadForm({ stores, onDone }: { stores: StoreOption[]; 
   const [error, setError] = useState<string | null>(null);
   const [inputKey, setInputKey] = useState(0);
   const [dragOver, setDragOver] = useState(false);
+  // T-013 batch 25: satu pasang pilihan (periode + jenis) untuk semua file dalam satu klik.
+  const cutoff = useCutoffDay() ?? 25;
+  const [labelKind, setLabelKind] = useState<UploadLabelKind | "">(""); // sengaja tanpa bawaan
+  const [labelMonth, setLabelMonth] = useState("");
+  const [monthTouched, setMonthTouched] = useState(false);
+  const [ack, setAck] = useState(false);
+
+  const fileInfos = items
+    .filter((it) => it.kind && it.status === "siap")
+    .map((it) => ({ name: it.file.name, detectedMonth: dominantPeriodMonth(it.dates ?? [], cutoff) }));
+  const label = labelFormState({ kind: labelKind, month: labelMonth, files: fileInfos, ack });
+  const detectedKey = fileInfos.map((f) => f.detectedMonth ?? "").join("|");
+  const monthOptions = periodMonthOptions(
+    getCurrentPeriodMonth(cutoff),
+    PERIOD_OPTIONS,
+    [...fileInfos.map((f) => f.detectedMonth), labelMonth || null]
+  );
+
+  // Periode otomatis dari isi file (admin tetap boleh mengubah; setelah diubah tidak ditimpa lagi).
+  useEffect(() => {
+    if (monthTouched) return;
+    const auto = autoPeriodMonth(fileInfos);
+    if (auto) setLabelMonth(auto);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detectedKey, monthTouched]);
 
   async function onPick(list: FileList | null) {
     setError(null);
@@ -110,20 +150,32 @@ export default function UploadForm({ stores, onDone }: { stores: StoreOption[]; 
     }
     const next: Item[] = [];
     for (const file of files) {
-      const det = detectFromBuffer(new Uint8Array(await file.arrayBuffer()));
-      next.push({ file, detected: det.kind, kind: det.kind, message: det.message, status: "siap" });
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const det = detectFromBuffer(buf);
+      const dates = det.kind ? periodDatesFromBuffer(buf, det.kind) : [];
+      next.push({ file, detected: det.kind, kind: det.kind, message: det.message, status: "siap", dates });
     }
     setItems(next);
+    setAck(false);
   }
 
-  const setKind = (i: number, kind: UploadKind) =>
+  const setKind = async (i: number, kind: UploadKind) => {
     setItems((prev) => prev.map((it, j) => (j === i ? { ...it, kind } : it)));
+    // Jenis file diganti manual -> kolom tanggal untuk menebak periode ikut berganti.
+    const file = items[i]?.file;
+    if (!file) return;
+    const dates = periodDatesFromBuffer(new Uint8Array(await file.arrayBuffer()), kind);
+    setItems((prev) => prev.map((it, j) => (j === i && it.kind === kind ? { ...it, dates } : it)));
+    setAck(false);
+  };
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!storeId) return setError("Pilih toko dulu.");
     const runnable = items.filter((it) => it.kind && it.status === "siap");
     if (runnable.length === 0) return setError(items.length ? "Tidak ada file yang bisa diproses." : "Pilih file dulu.");
+    if (!labelKind || !labelMonth) return setError("Pilih periode laporan dan jenis (Utama / On Proses) dulu.");
+    if (!label.ok) return setError("Periode isi file beda dengan pilihan. Klik Tetap lanjut atau ubah pilihan.");
     setLoading(true);
     setError(null);
 
@@ -143,7 +195,8 @@ export default function UploadForm({ stores, onDone }: { stores: StoreOption[]; 
       setItems([...done]);
       const fd = new FormData();
       fd.append("file", it.file);
-      fd.append("storeId", storeId);
+      // batch 25: pasangan (jenis, periode) yang sama untuk semua file dalam satu klik.
+      for (const [k, v] of uploadFields(storeId, labelKind, labelMonth, cutoff)) fd.append(k, v);
       try {
         const res = await fetch(ENDPOINT[it.kind], { method: "POST", body: fd });
         const data = await res.json().catch(() => ({}));
@@ -154,6 +207,7 @@ export default function UploadForm({ stores, onDone }: { stores: StoreOption[]; 
               result: data,
               resultText: it.kind === "pesanan" ? pesananResultText(data) : incomeResultText(data),
               resultBad: resultMismatch(it.kind, data),
+              labelText: uploadLabelSummary(data.kind, data.periodKey),
             }
           : { ...it, status: "gagal", error: data.error ?? "Upload gagal." };
       } catch {
@@ -183,7 +237,8 @@ export default function UploadForm({ stores, onDone }: { stores: StoreOption[]; 
     );
   }
 
-  const canSubmit = !loading && !!storeId && items.some((it) => it.kind && it.status === "siap");
+  const hasRunnable = items.some((it) => it.kind && it.status === "siap");
+  const canSubmit = !loading && !!storeId && hasRunnable && label.ok;
 
   return (
     <form onSubmit={handleSubmit} className="card p-5 sm:p-6">
@@ -272,6 +327,9 @@ export default function UploadForm({ stores, onDone }: { stores: StoreOption[]; 
                     it.resultBad ? "bg-danger-bg font-semibold text-danger-text" : "bg-success-bg text-success-text"
                   }`}
                 >
+                  {it.labelText ? (
+                    <span className="mr-1.5 inline-flex rounded-full bg-white/80 px-2 py-0.5 font-semibold text-ink">{it.labelText}</span>
+                  ) : null}
                   {it.resultText}
                 </p>
               )}
@@ -289,6 +347,28 @@ export default function UploadForm({ stores, onDone }: { stores: StoreOption[]; 
             </li>
           ))}
         </ul>
+      )}
+
+      {hasRunnable && (
+        <UploadLabelPicker
+          kind={labelKind}
+          month={labelMonth}
+          options={monthOptions}
+          cutoffDay={cutoff}
+          mismatches={label.mismatches}
+          ack={ack}
+          disabled={loading}
+          onKind={(k) => {
+            setLabelKind(k);
+            setAck(false);
+          }}
+          onMonth={(m) => {
+            setLabelMonth(m);
+            setMonthTouched(true);
+            setAck(false);
+          }}
+          onAck={() => setAck(true)}
+        />
       )}
 
       <button type="submit" disabled={!canSubmit} className="btn-primary disabled:opacity-50">

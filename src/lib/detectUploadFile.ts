@@ -69,3 +69,63 @@ export function detectFromBuffer(buf: ArrayBuffer | Uint8Array): DetectResult {
     return { kind: null, message: "File tidak bisa dibaca (bukan .xlsx/.xls/.csv yang valid). File ini tidak diproses." };
   }
 }
+
+// ---------------------------------------------------------------------------
+// T-013 batch 25: tanggal-tanggal di file untuk menebak "laporan bulan apa" (hanya saran di form,
+// admin boleh mengubah; tidak dipakai hitungan). Pesanan: "Waktu Pesanan Dibuat"; uang: "Tanggal Transaksi".
+// ---------------------------------------------------------------------------
+const DATE_HEADERS: Record<UploadKind, string[]> = {
+  pesanan: ORDER_CREATED,
+  income: ["tanggal transaksi", "waktu transaksi", "tanggal", "waktu dana dilepaskan", "tanggal dana dilepaskan"],
+};
+const YMD_HM = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
+const DMY_HM = /^(\d{2})[/-](\d{2})[/-](\d{4})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
+
+/** Teks tanggal Shopee dibaca sebagai jam dinding WIB; Date (dari xlsx) dipakai apa adanya. */
+export function toDateWib(v: unknown): Date | null {
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v;
+  if (typeof v === "number") {
+    const c = XLSX.SSF.parse_date_code(v);
+    return c ? new Date(Date.UTC(c.y, c.m - 1, c.d, (c.H || 0) - 7, c.M || 0, c.S || 0)) : null;
+  }
+  const s = String(v ?? "").trim();
+  let m = YMD_HM.exec(s);
+  let y: string, mo: string, d: string;
+  if (m) [y, mo, d] = [m[1], m[2], m[3]];
+  else if ((m = DMY_HM.exec(s))) [d, mo, y] = [m[1], m[2], m[3]];
+  else return null;
+  const t = new Date(`${y}-${mo}-${d}T${m[4] ?? "12"}:${m[5] ?? "00"}:${m[6] ?? "00"}+07:00`);
+  return Number.isNaN(t.getTime()) ? null : t;
+}
+
+/** Ambil semua tanggal di kolom tanggal (header dicari di 40 baris pertama tiap sheet). */
+export function periodDatesFromSheets(sheets: { name: string; rows: unknown[][] }[], kind: UploadKind): Date[] {
+  for (const s of sheets) {
+    for (let i = 0; i < Math.min(s.rows.length, SCAN_ROWS); i++) {
+      const cells = (s.rows[i] ?? []).map(norm);
+      const col = cells.findIndex((c) => DATE_HEADERS[kind].includes(c));
+      if (col < 0) continue;
+      const out: Date[] = [];
+      for (const r of s.rows.slice(i + 1)) {
+        const d = toDateWib((r ?? [])[col]);
+        if (d) out.push(d);
+      }
+      if (out.length) return out;
+    }
+  }
+  return [];
+}
+
+/** Baca file lengkap lalu ambil tanggal-tanggalnya. File rusak -> []. */
+export function periodDatesFromBuffer(buf: ArrayBuffer | Uint8Array, kind: UploadKind): Date[] {
+  try {
+    const wb = XLSX.read(buf, { type: "array", cellDates: true });
+    const sheets = wb.SheetNames.map((name) => ({
+      name,
+      rows: XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, defval: "" }),
+    }));
+    return periodDatesFromSheets(sheets, kind);
+  } catch {
+    return [];
+  }
+}

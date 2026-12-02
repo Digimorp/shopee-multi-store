@@ -98,3 +98,42 @@ export function periodMonthOptions(current: string, count: number, extra: (strin
 export function utamaPeriodMismatch(kind: UploadLabelKind | "" | null, detectedMonth: string | null, chosenMonth: string | null): boolean {
   return kind === "UTAMA" && !!detectedMonth && !!chosenMonth && detectedMonth !== chosenMonth;
 }
+
+// ---------------------------------------------------------------------------
+// Logika form upload (batch 25 B) -- murni, supaya bisa diuji tanpa browser.
+// ---------------------------------------------------------------------------
+
+export type LabelFileInfo = { name: string; detectedMonth: string | null };
+export type LabelFormInput = {
+  kind: UploadLabelKind | "";
+  month: string; // "" = belum dipilih
+  files: LabelFileInfo[];
+  ack: boolean; // "Tetap lanjut" sudah diklik
+};
+
+/** Periode awal dari isi file: periode terdeteksi file pertama yang punya (urutan file seperti dipilih). */
+export function autoPeriodMonth(files: LabelFileInfo[]): string | null {
+  return files.find((f) => f.detectedMonth)?.detectedMonth ?? null;
+}
+
+/** Status form label: file Utama yang periodenya beda + boleh kirim atau belum. */
+export function labelFormState(s: LabelFormInput) {
+  const mismatches = s.files.filter((f) => utamaPeriodMismatch(s.kind, f.detectedMonth, s.month || null));
+  const chosen = !!s.kind && !!s.month;
+  return { chosen, mismatches, needsAck: mismatches.length > 0 && !s.ack, ok: chosen && (mismatches.length === 0 || s.ack) };
+}
+
+/** Field form untuk SATU file. Semua file dalam satu klik memakai pasangan (kind, periodKey) yang sama. */
+export function uploadFields(storeId: string, kind: UploadLabelKind, month: string, cutoffDay = 25): [string, string][] {
+  return [
+    ["storeId", storeId],
+    ["kind", kind],
+    ["periodKey", periodKeyForMonth(month, cutoffDay)],
+  ];
+}
+
+/** "Utama · 26 Sep - 25 Okt 2026" untuk ringkasan hasil upload & riwayat. */
+export function uploadLabelSummary(kind: string | null | undefined, periodKey: string | null | undefined): string | null {
+  if (!isUploadLabelKind(kind)) return null;
+  return `${UPLOAD_LABEL_TEXT[kind]} · ${periodKeyLabel(periodKey)}`;
+}
