@@ -12,6 +12,7 @@ import {
   type AgenTally,
 } from "@/lib/profit";
 import { reconcile, buildActualLookup, allocateActual } from "@/lib/reconciliation";
+import { summarizeBelumCair, belumCairRows, BELUM_CAIR_LABEL, BELUM_CAIR_ESTIMASI_NOTE } from "@/lib/onProses";
 import { returLoss, sumReturLoss } from "@/lib/returLoss";
 import { buildRecap } from "@/lib/recap";
 import { shownProfitHpp, shownProfitAgen, shownSelisih } from "@/lib/hppDisplay";
@@ -99,10 +100,42 @@ export function exportSku(o: { sku: string | null; product?: { sku: string | nul
 }
 const PRODUCT_SKU = { select: { sku: true } } as const;
 
+/**
+ * T-013 batch 29: ekspor sub-tab "Selesai, belum cair" (dulu "Uang Mengambang" = status PENDING_SETTLEMENT,
+ * selalu kosong sejak skema resmi). Data = fungsi bersama belumCairRows() atas reconcile() periode + toko.
+ */
+export async function datasetBelumCair(f: ReportFilter, now = new Date()): Promise<ReportDataset> {
+  const rows = belumCairRows((await reconcile(f)).items, now);
+  return {
+    title: `Cashflow - ${BELUM_CAIR_LABEL}`,
+    columns: [
+      { key: "noPesanan", header: "No. Pesanan", width: 14 },
+      { key: "toko", header: "Toko", width: 8 },
+      { key: "produk", header: "Produk", width: 22 },
+      { key: "estimasi", header: "Estimasi", width: 12, align: "right", kind: "money" },
+      { key: "umur", header: "Umur (hari)", width: 8, align: "right", kind: "int" },
+      { key: "tanggal", header: "Tanggal Pesanan", width: 10 },
+    ],
+    rows: rows.map((r) => ({
+      noPesanan: r.orderSn,
+      toko: r.storeCode,
+      produk: r.productName,
+      estimasi: r.estimasi,
+      umur: r.ageDays,
+      tanggal: r.orderCreatedAt ? ymd(new Date(r.orderCreatedAt)) : "-",
+    })),
+    summary: [
+      { label: "Jumlah pesanan", value: int(rows.length) },
+      { label: `Total estimasi (${BELUM_CAIR_ESTIMASI_NOTE.toLowerCase()})`, value: rupiah(rows.reduce((n, r) => n + r.estimasi, 0)) },
+      { label: "Catatan", value: "Periode terpilih. Semua periode ada di menu On Proses." },
+    ],
+  };
+}
+
 export async function datasetCashflow(f: ReportFilter, tab: string): Promise<ReportDataset> {
-  const status =
-    tab === "pending" ? OrderStatus.PENDING_SETTLEMENT : tab === "transit" ? OrderStatus.TRANSIT : OrderStatus.SELESAI;
-  const label = tab === "pending" ? "Uang Mengambang" : tab === "transit" ? "Barang di Jalan (Transit)" : "Uang Cair (Selesai)";
+  if (tab === "pending") return datasetBelumCair(f);
+  const status = tab === "transit" ? OrderStatus.TRANSIT : OrderStatus.SELESAI;
+  const label = tab === "transit" ? "Barang di Jalan (Transit)" : "Uang Cair (Selesai)";
 
   const orders = await prisma.order.findMany({
     where: { ...baseWhere(f), status },
@@ -387,8 +420,11 @@ export async function storePerformanceRows(f: ReportFilter) {
   // reconcile() (sama seperti /rekonsiliasi & Laporan Profit), BUKAN Order.netSettlement/
   // profitHpp yang cuma estimasi dari file Pesanan — order multi-item dialokasikan
   // proporsional per baris lewat allocateActual(); order yang belum match (belum cair)
-  // tidak dihitung. uangMengambang (PENDING_SETTLEMENT) tetap estimasi -- memang belum cair.
-  const { estimasiByOrderSn, aktualByOrderSn } = buildActualLookup(await reconcile(f));
+  // tidak dihitung. T-013 batch 29: kolom "Belum cair" = fungsi bersama summarizeBelumCair() per kode toko
+  // (estimasi, belum masuk Uang Cair) -- pengganti "Mengambang" (status PENDING_SETTLEMENT, selalu 0).
+  const recon = await reconcile(f);
+  const { estimasiByOrderSn, aktualByOrderSn } = buildActualLookup(recon);
+  const belum = summarizeBelumCair(recon.items).byStore;
 
   const byStore = new Map<string, any>();
   for (const st of stores) {
@@ -398,7 +434,8 @@ export async function storePerformanceRows(f: ReportFilter) {
       unitKeluar: 0,
       omzet: 0,
       uangCair: 0,
-      uangMengambang: 0,
+      belumCair: belum.get(st.code)?.estimasi ?? 0,
+      belumCairCount: belum.get(st.code)?.count ?? 0,
       profitHpp: 0,
       tanpaHpp: { baris: 0, uangCair: 0 },
       profitAgen: 0,
@@ -419,7 +456,6 @@ export async function storePerformanceRows(f: ReportFilter) {
       // row menyimpan field ProfitTally (profitHpp, uangCair, tanpaHpp) langsung.
       addProfitLine(row, { qty: o.qty, hppSnapshot: o.hppSnapshot, uangCair: lineAktual });
     }
-    if (o.status === OrderStatus.PENDING_SETTLEMENT) row.uangMengambang += o.netSettlement;
     if (o.status === OrderStatus.SELESAI || o.status === OrderStatus.PENDING_SETTLEMENT) addAgenLine(row.agen, o);
   }
   return Array.from(byStore.values())
@@ -444,7 +480,8 @@ export async function datasetStorePerformance(f: ReportFilter): Promise<ReportDa
       { key: "unitKeluar", header: "Unit Keluar", width: 9, align: "right", kind: "int" },
       { key: "omzet", header: "Omzet Pesanan", width: 13, align: "right", kind: "money" },
       { key: "uangCair", header: UANG_CAIR_PESANAN_LABEL, width: 13, align: "right", kind: "money" },
-      { key: "uangMengambang", header: "Mengambang", width: 13, align: "right", kind: "money" },
+      { key: "belumCairCount", header: "Belum cair (pesanan)", width: 9, align: "right", kind: "int" },
+      { key: "belumCair", header: "Belum cair (estimasi)", width: 13, align: "right", kind: "money" },
       { key: "profitHpp", header: "Profit HPP", width: 13, align: "right", kind: "money" },
       { key: "profitAgen", header: "Profit Agen", width: 13, align: "right", kind: "money" },
     ],

@@ -13,12 +13,13 @@ import Toast, { type ToastMessage } from "@/components/Toast";
 import SettlementDetailModal from "@/components/SettlementDetailModal";
 import { Icon } from "@/components/icons";
 import { filterQuery } from "@/components/navConfig";
+import BelumCairList from "./BelumCairList";
 
 type TabKey = "cair" | "pending" | "transit" | "SELISIH" | "BELUM_KETEMU" | "ALL";
 
 const CASHFLOW_TABS: { key: TabKey; label: string }[] = [
   { key: "cair", label: "Uang Cair (Selesai)" },
-  { key: "pending", label: "Uang Mengambang (Pending)" },
+  { key: "pending", label: "Selesai, belum cair" }, // T-013 batch 29 (dulu "Uang Mengambang (Pending)")
   { key: "transit", label: "Barang di Jalan (Transit)" },
 ];
 const RECON_TABS: { key: TabKey; label: string }[] = [
@@ -63,7 +64,8 @@ export default function RekonsiliasiPage() {
   }, [qs]);
 
   useEffect(() => {
-    if (!isCashflowTab) return;
+    // batch 29: sub-tab "Selesai, belum cair" memakai hasil reconcile() yang sudah dimuat (tanpa API cashflow).
+    if (!isCashflowTab || tab === "pending") return;
     setCashflowLoading(true);
     fetch(`/api/reports/cashflow?${qs}&tab=${tab}`, { cache: "no-store" })
       .then((r) => r.json())
@@ -253,7 +255,9 @@ export default function RekonsiliasiPage() {
           ))}
         </div>
 
-        {isCashflowTab ? (
+        {tab === "pending" ? (
+          <BelumCairList items={items} loading={reconLoading} />
+        ) : isCashflowTab ? (
           <>
             <div className="mb-4 grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
               <SummaryCard label="Jumlah Transaksi" value={String(cashflow.summary?.count ?? 0)} />

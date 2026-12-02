@@ -146,3 +146,29 @@ export function summarizeBelumCair(items: BelumCairLike[], opts: { now?: Date; s
 export const BELUM_CAIR_LABEL = "Selesai, belum cair";
 export const BELUM_CAIR_ESTIMASI_NOTE = "Estimasi, belum masuk Uang Cair";
 
+export type BelumCairRow = {
+  orderSn: string;
+  storeCode: string;
+  productName: string;
+  status: string;
+  estimasi: number;
+  ageDays: number;
+  orderCreatedAt: string | null;
+  completedAt: string | null;
+};
+/** Baris daftar "Selesai, belum cair" (tab Uang Cair + ekspornya), terlama di atas. */
+export function belumCairRows(items: (BelumCairLike & { productName: string })[], now = new Date()): BelumCairRow[] {
+  return belumCairItems(items)
+    .map((it) => ({
+      orderSn: it.orderSn,
+      storeCode: it.storeCode,
+      productName: it.productName,
+      status: it.status,
+      estimasi: it.estimasi,
+      ageDays: belumCairAgeDays(it, now),
+      orderCreatedAt: it.orderCreatedAt,
+      completedAt: it.completedAt ?? null,
+    }))
+    .sort((a, b) => b.ageDays - a.ageDays || a.orderSn.localeCompare(b.orderSn));
+}
+

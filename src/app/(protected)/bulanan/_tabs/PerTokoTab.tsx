@@ -84,7 +84,16 @@ export default function PerformaTokoPage() {
           { header: "Omzet Pesanan", render: (r) => formatRupiah(r.omzet) },
           // T-013 batch 13: per toko tetap berbasis pesanan periode ini (basis profit), label diperjelas.
           { header: "Uang Cair Pesanan Periode Ini", render: (r) => formatRupiah(r.uangCair) },
-          { header: "Mengambang", render: (r) => formatRupiah(r.uangMengambang) },
+          // T-013 batch 29: fungsi bersama "Selesai, belum cair" (estimasi, belum masuk Uang Cair).
+          {
+            header: "Belum cair",
+            render: (r) => (
+              <span title="Estimasi, belum masuk Uang Cair">
+                {formatRupiah(r.belumCair)}
+                <span className="block text-xs text-muted">{formatNumber(r.belumCairCount)} pesanan</span>
+              </span>
+            ),
+          },
           // T-013 temuan QA 2: toko yang HPP-nya seluruhnya tidak diketahui -> "-" (bukan "Rp 0").
           { header: "Profit HPP", render: (r) => formatRupiahOrDash(shownProfitHpp(r)) },
           { header: "Profit Agen", render: (r) => formatRupiahOrDash(shownProfitAgen(r)) },
