@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatDateRangeLabel } from "@/lib/period";
 import PageHeader from "@/components/PageHeader";
 import UploadForm from "@/components/UploadForm";
 import DataTable from "@/components/DataTable";
 import ConfirmDialog from "@/components/ConfirmDialog";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatDate } from "@/lib/format";
+import UploadCompleteness from "@/components/UploadCompleteness";
+import { mergeUploadHistory, uploadCompleteness, type HistoryRow } from "@/lib/uploadHistory";
+import { UPLOAD_LABEL_TEXT, periodKeyLabel } from "@/lib/uploadLabel";
 import type { StoreOption } from "@/types";
 
 export default function InputPage() {
@@ -31,6 +33,9 @@ export default function InputPage() {
     fetch("/api/stores").then((r) => r.json()).then((d) => setStores(d.stores ?? []));
     loadLogs();
   }, []);
+
+  const history = mergeUploadHistory(logs, incomeImports);
+  const completeness = uploadCompleteness(history);
 
   async function confirmDeleteImport(reason?: string) {
     if (!deleting) return;
@@ -60,57 +65,52 @@ export default function InputPage() {
       {/* T-013 batch 15 (bagian A): satu form, satu tombol; jenis file dideteksi otomatis. */}
       <UploadForm stores={stores} onDone={loadLogs} />
 
+      {/* T-013 batch 25 C: SATU Riwayat Upload (Laporan Pesanan + Income Report), terbaru di atas. */}
       <div>
-        <h2 className="mb-2 text-sm font-semibold text-ink">Riwayat Upload Laporan Pesanan</h2>
+        <h2 className="mb-2 text-sm font-semibold text-ink">Riwayat Upload</h2>
+        <UploadCompleteness rows={completeness} showStore={new Set(completeness.map((c) => c.storeId)).size > 1} />
         <DataTable
-          rowKey={(r: any) => r.id}
-          rows={logs}
-          columns={[
-            { header: "Tanggal", render: (r) => formatDate(r.createdAt) },
-            { header: "Toko", render: (r) => `${r.store.code} - ${r.store.name}` },
-            { header: "Admin", render: (r) => r.admin.name },
-            { header: "Nama File", render: (r) => r.fileName },
-            { header: "Total Baris", render: (r) => r.totalRows },
-            { header: "Sukses", render: (r) => r.successRows },
-            { header: "Gagal/Dilewati", render: (r) => r.failedRows },
-          ]}
-        />
-      </div>
-
-      <div>
-        <h2 className="mb-2 text-sm font-semibold text-ink">Riwayat Upload Income Report</h2>
-        <DataTable
-          rowKey={(r: any) => r.id}
-          rows={incomeImports}
-          emptyText="Belum ada Income Report diimpor."
+          rowKey={(r: HistoryRow) => r.id}
+          rows={history}
+          emptyText="Belum ada file yang diunggah."
           columns={[
             { header: "Tanggal", render: (r) => formatDate(r.createdAt) },
             { header: "Toko", render: (r) => r.store },
-            { header: "Nama File", render: (r) => r.fileName },
-            { header: "Periode", render: (r) => (r.periodStart ? formatDateRangeLabel(r.periodStart, r.periodEnd) : "—") },
-            { header: "Baris Order", render: (r) => formatNumber(r.orderRows) },
-            { header: "Adjustment", render: (r) => formatNumber(r.adjustmentRows) },
-            { header: "Versi", render: (r) => `v${r.version}` },
             {
-              header: "Status",
+              header: "Jenis",
               render: (r) =>
-                r.isDeleted ? (
-                  <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs text-danger-text">dihapus</span>
-                ) : r.isSuperseded ? (
-                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-muted">kadaluarsa</span>
+                r.kind ? (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                      r.kind === "UTAMA" ? "bg-accent-soft text-accent-text" : "bg-amber-50 text-amber-700"
+                    }`}
+                  >
+                    {UPLOAD_LABEL_TEXT[r.kind]}
+                  </span>
                 ) : (
-                  <span className="rounded-full bg-success-bg px-2 py-0.5 text-xs text-success-text">aktif</span>
+                  "-"
                 ),
             },
+            { header: "Periode", render: (r) => periodKeyLabel(r.periodKey) },
+            { header: "Isi", render: (r) => (r.source === "pesanan" ? "Pesanan" : "Uang Cair") },
+            {
+              header: "Nama File",
+              className: "max-w-[14rem] truncate",
+              render: (r) => <span title={r.fileName}>{r.fileName}</span>,
+            },
+            { header: "Baris", render: (r) => r.rowsText },
+            { header: "Admin", render: (r) => r.admin },
             {
               header: "Aksi",
               render: (r) =>
-                r.isDeleted ? (
+                r.source !== "uang" ? (
                   <span className="text-muted">—</span>
+                ) : r.isDeleted ? (
+                  <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs text-danger-text">dihapus</span>
                 ) : (
                   <button
                     onClick={() => {
-                      setDeleting(r);
+                      setDeleting(r.importRef);
                       setDeleteError("");
                       setNeedsReason(false);
                     }}

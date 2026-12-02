@@ -34,6 +34,7 @@ export async function GET(req: NextRequest) {
       id: i.id,
       storeId: i.storeId,
       store: i.store.code,
+      storeName: i.store.name, // batch 25: riwayat gabungan menampilkan "kode - nama" seperti riwayat pesanan
       fileName: i.fileName,
       version: i.version,
       kind: i.kind ?? null, // T-013 batch 25 (data lama = null)
