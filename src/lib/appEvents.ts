@@ -25,3 +25,27 @@ export function onAppEvent(name: AppEventName, cb: () => void, target: EventTarg
 /** Satu klik upload (bisa beberapa file) -> paling banyak SATU sinyal, hanya bila ada file yang berhasil. */
 export const uploadChangedPeriods = (items: { status: string }[]) => items.some((i) => i.status === "berhasil");
 
+/**
+ * Cache JSON bersama (satu fetch per URL selama halaman hidup), bisa dibuang per URL.
+ * Dipakai StoreChips (daftar toko, cut-off). fetchJson disuntik supaya bisa dites.
+ */
+export function createJsonCache(fetchJson: (url: string) => Promise<any>) {
+  const cache = new Map<string, Promise<any>>();
+  return {
+    get(url: string): Promise<any> {
+      if (!cache.has(url)) {
+        cache.set(
+          url,
+          fetchJson(url).catch((e) => {
+            cache.delete(url); // gagal -> boleh dicoba lagi
+            throw e;
+          })
+        );
+      }
+      return cache.get(url)!;
+    },
+    invalidate(url: string) {
+      cache.delete(url);
+    },
+  };
+}

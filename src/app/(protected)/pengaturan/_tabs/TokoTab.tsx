@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { refreshStores } from "@/components/StoreChips";
 import DataTable from "@/components/DataTable";
 import ConfirmDialog from "@/components/ConfirmDialog";
 
@@ -8,6 +10,7 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 // dan mengubah NAMA TAMPILAN -- tanpa nonaktifkan, hapus, atau ubah kode toko.
 export default function SettingsStoresPage({ role = "OWNER" }: { role?: "OWNER" | "ADMIN_TOKO" }) {
   const isOwner = role === "OWNER";
+  const router = useRouter();
   const [stores, setStores] = useState<any[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [form, setForm] = useState({ code: "", name: "" });
@@ -22,6 +25,12 @@ export default function SettingsStoresPage({ role = "OWNER" }: { role?: "OWNER" 
   const [addName, setAddName] = useState("");
   const [addErr, setAddErr] = useState("");
   const [addSaving, setAddSaving] = useState(false);
+
+  // T-013 batch 28 C: setelah toko disimpan, pemilih toko di halaman lain ikut memuat nama/status baru.
+  function storesChanged() {
+    refreshStores();
+    router.refresh();
+  }
 
   function load() {
     fetch("/api/stores")
@@ -47,6 +56,7 @@ export default function SettingsStoresPage({ role = "OWNER" }: { role?: "OWNER" 
     }
     setForm({ code: "", name: "" });
     load();
+    storesChanged();
   }
 
   // T-013 batch 22: Admin Toko menambah toko sendiri (cukup nama; kode dibuat server).
@@ -90,6 +100,7 @@ export default function SettingsStoresPage({ role = "OWNER" }: { role?: "OWNER" 
       body: JSON.stringify({ id: s.id, name: s.name, code: s.code, isActive: !s.isActive }),
     });
     load();
+    storesChanged();
   }
 
   function openEdit(s: any) {
@@ -117,6 +128,7 @@ export default function SettingsStoresPage({ role = "OWNER" }: { role?: "OWNER" 
     }
     setEditing(null);
     load();
+    storesChanged();
   }
 
   async function confirmDeactivate() {

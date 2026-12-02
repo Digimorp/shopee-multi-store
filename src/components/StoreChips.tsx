@@ -7,22 +7,17 @@ import { useSession } from "next-auth/react";
 import { getCurrentPeriodMonth } from "@/lib/period";
 import type { StoreOption } from "@/types";
 import NoStoreNotice from "@/components/NoStoreNotice";
+import { createJsonCache, emitAppEvent, onAppEvent, STORES_CHANGED } from "@/lib/appEvents";
 
 // Satu kali fetch per muat halaman untuk data yang dipakai bersama (daftar toko, cut-off periode).
-const cache = new Map<string, Promise<any>>();
-function cachedJson(url: string): Promise<any> {
-  if (!cache.has(url)) {
-    cache.set(
-      url,
-      fetch(url)
-        .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-        .catch((e) => {
-          cache.delete(url); // gagal -> boleh dicoba lagi
-          throw e;
-        })
-    );
-  }
-  return cache.get(url)!;
+// T-013 batch 28 C: cache bisa dibuang -> refreshStores() setelah nama/status toko disimpan.
+const jsonCache = createJsonCache((url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status))));
+const cachedJson = jsonCache.get;
+
+/** Buang cache /api/stores lalu beri tahu semua pemilih toko (chip Dashboard, Produk) untuk memuat ulang. */
+export function refreshStores(): void {
+  jsonCache.invalidate("/api/stores");
+  emitAppEvent(STORES_CHANGED);
 }
 
 /** Daftar toko yang boleh dilihat akun ini (/api/stores). null = belum dimuat. */
@@ -30,11 +25,15 @@ export function useStores(): StoreOption[] | null {
   const [stores, setStores] = useState<StoreOption[] | null>(null);
   useEffect(() => {
     let alive = true;
-    cachedJson("/api/stores")
-      .then((d) => alive && setStores(d.stores ?? []))
-      .catch(() => alive && setStores([]));
+    const load = () =>
+      cachedJson("/api/stores")
+        .then((d) => alive && setStores(d.stores ?? []))
+        .catch(() => alive && setStores([]));
+    load();
+    const off = onAppEvent(STORES_CHANGED, load); // batch 28 C: nama toko baru langsung tampil
     return () => {
       alive = false;
+      off();
     };
   }, []);
   return stores;
