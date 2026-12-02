@@ -6,6 +6,7 @@ import { incomeRowKey, countKeys, pickNewRows } from "@/lib/incomeRowKey";
 import { chunk } from "@/lib/uploadUpsert";
 import { Prisma } from "@prisma/client";
 import { readUploadLabel } from "@/lib/uploadLabel";
+import { invalidateAlertsCache } from "@/lib/alertsCache";
 
 // Import Income Report / Laporan Pendapatan Shopee — SATU FILE = SATU TOKO.
 // T-013 batch 23: uang masuk PER BARIS dan idempoten. Upload TIDAK PERNAH menandai import lama
@@ -132,6 +133,7 @@ export async function POST(req: NextRequest) {
   const newRows = result.newEntries.length;
   const orderRows = result.newEntries.filter((e) => e.type === "ORDER").length;
 
+  invalidateAlertsCache(); // batch 30: peringatan segar setelah data berubah
   return NextResponse.json({
     importId: result.imp?.id ?? null,
     version: result.imp?.version ?? null,

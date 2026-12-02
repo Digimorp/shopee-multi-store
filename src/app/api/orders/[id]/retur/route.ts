@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, assertStoreAccess } from "@/lib/rbac";
 import { OrderStatus } from "@prisma/client";
+import { invalidateAlertsCache } from "@/lib/alertsCache";
 
 // Action: tandai retur sebagai "Restok Gudang" (GOOD) atau "Barang Rusak/Cacat" (DAMAGED)
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
@@ -28,5 +29,6 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     data: { returCondition: condition },
   });
 
+  invalidateAlertsCache(); // batch 30: peringatan segar setelah data berubah
   return NextResponse.json({ order: updated });
 }

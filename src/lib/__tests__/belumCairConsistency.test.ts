@@ -40,6 +40,8 @@ import { GET as perTokoGET } from "@/app/api/reports/store-performance/route";
 import { GET as reconGET } from "@/app/api/reconciliation/route";
 import { GET as onProsesGET } from "@/app/api/on-proses/route";
 import { GET as cekGET } from "@/app/api/cek-kecocokan/route";
+import { GET as alertsGET } from "@/app/api/alerts/route";
+import { invalidateAlertsCache } from "@/lib/alertsCache";
 import { datasetCashflow } from "@/lib/reports";
 import BelumCairList from "@/app/(protected)/bulanan/_tabs/BelumCairList";
 
@@ -103,5 +105,21 @@ describe("akses: Admin hanya tokonya di semua titik; tanpa login 401", () => {
     await GET(req(path, qs));
     expect(reconcile).toHaveBeenCalled();
     for (const c of reconcile.mock.calls) expect(c[0].storeIds).toEqual(["s1"]);
+  });
+});
+
+// T-013 batch 30: satu reconcile() per permintaan di setiap titik "belum cair".
+describe("satu reconcile() per permintaan", () => {
+  const points: [string, (r: NextRequest) => Promise<Response>][] = [
+    ["/api/alerts", alertsGET],
+    ["/api/cek-kecocokan", cekGET],
+    ["/api/dashboard/summary", summaryGET],
+    ["/api/reconciliation (sub-tab Selesai, belum cair)", reconGET],
+  ];
+  it.each(points)("%s", async (_p, GET) => {
+    invalidateAlertsCache();
+    reconcile.mockClear();
+    expect((await GET(req("/x"))).status).toBe(200);
+    expect(reconcile).toHaveBeenCalledTimes(1);
   });
 });

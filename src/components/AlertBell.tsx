@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/icons";
+import { createAlertRefresher } from "@/lib/alertRefresh";
 
 type AlertItem = { level: "warning" | "info"; title: string; detail: string };
 
@@ -14,24 +15,34 @@ export default function AlertBell() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
+  const pathname = usePathname();
+  const qsRef = useRef(qs);
+  qsRef.current = qs;
+  const refresher = useRef<ReturnType<typeof createAlertRefresher> | null>(null);
+
+  // T-013 batch 30: TIDAK ada polling 60 detik lagi. Muat saat tampil, saat rute/filter berubah,
+  // saat tab aktif lagi (> 5 menit), dan setelah sinyal upload/hapus import -- lihat alertRefresh.ts.
   useEffect(() => {
-    let alive = true;
-    const load = () =>
-      fetch(`/api/alerts?${qs}`)
-        .then((r) => (r.ok ? r.json() : { items: [], count: 0 }))
-        .then((d) => {
-          if (!alive) return;
-          setItems(d.items ?? []);
-          setCount(d.count ?? 0);
-        })
-        .catch(() => {});
-    load();
-    const t = setInterval(load, 60_000);
+    const r = createAlertRefresher({
+      load: (signal) =>
+        fetch(`/api/alerts?${qsRef.current}`, { signal })
+          .then((res) => (res.ok ? res.json() : { items: [], count: 0 }))
+          .then((d) => {
+            if (signal.aborted) return;
+            setItems(d.items ?? []);
+            setCount(d.count ?? 0);
+          }),
+    });
+    refresher.current = r;
     return () => {
-      alive = false;
-      clearInterval(t);
+      r.stop();
+      refresher.current = null;
     };
-  }, [qs]);
+  }, []);
+
+  useEffect(() => {
+    refresher.current?.refresh();
+  }, [pathname, qs]);
 
   useEffect(() => {
     if (!open) return;

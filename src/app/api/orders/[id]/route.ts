@@ -4,6 +4,7 @@ import { getSessionUser, assertStoreAccess } from "@/lib/rbac";
 import { getOrderLockInfo } from "@/lib/reconciliation";
 import { logAudit } from "@/lib/audit";
 import { OrderStatus } from "@prisma/client";
+import { invalidateAlertsCache } from "@/lib/alertsCache";
 
 const STATUS_VALUES = Object.values(OrderStatus);
 
@@ -76,6 +77,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     after: data,
   });
 
+  invalidateAlertsCache(); // batch 30: peringatan segar setelah data berubah
   return NextResponse.json({ order: updated });
 }
 
@@ -118,5 +120,6 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     before: order,
   });
 
+  invalidateAlertsCache(); // batch 30: peringatan segar setelah data berubah
   return NextResponse.json({ ok: true });
 }

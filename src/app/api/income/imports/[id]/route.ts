@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, assertStoreAccess } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
+import { invalidateAlertsCache } from "@/lib/alertsCache";
 
 // Soft-delete 1 batch Income Report (import salah / duplikat). Entries di dalamnya otomatis
 // tidak lagi dipakai reconcile() (lihat filter `import.deletedAt: null` di reconciliation.ts).
@@ -55,5 +56,6 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     before: imp,
   });
 
+  invalidateAlertsCache(); // batch 30: peringatan segar setelah data berubah
   return NextResponse.json({ ok: true });
 }

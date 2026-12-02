@@ -8,6 +8,7 @@ import { getPeriodForDateWib } from "@/lib/period";
 import { canApplyStatus, createLineMatcher, createProductMatcher, chunk, lineOmzet } from "@/lib/uploadUpsert";
 import { OrderStatus, Prisma } from "@prisma/client";
 import { readUploadLabel } from "@/lib/uploadLabel";
+import { invalidateAlertsCache } from "@/lib/alertsCache";
 
 export async function POST(req: NextRequest) {
   const user = await getSessionUser();
@@ -291,6 +292,7 @@ export async function POST(req: NextRequest) {
     },
   });
 
+  invalidateAlertsCache(); // batch 30: peringatan segar setelah data berubah
   return NextResponse.json({
     uploadLogId: uploadLog.id,
     totalRows,
