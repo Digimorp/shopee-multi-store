@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { chunk } from "@/lib/uploadUpsert";
 import { reconcile } from "@/lib/reconciliation";
-import { onProsesGroupOf } from "@/lib/onProses";
+import { belumCairItems } from "@/lib/onProses";
 import { getUangCairPeriode } from "@/lib/uangCairPeriodeDb";
 import { getPeriodForMonth, getPeriodMonthForDate } from "@/lib/period";
 import { getCutoffDay } from "@/lib/queryFilters";
@@ -80,35 +80,32 @@ export async function loadCekInput(f: { storeIds: string[]; from: Date; to: Date
   // Uang Cair periode: fungsi yang sama dengan tab Uang Cair.
   const uangCair = await getUangCairPeriode({ storeIds, from, to });
 
-  // On Proses "Selesai, belum cair" (semua periode): reconcile() apa adanya.
+  // On Proses "Selesai, belum cair" (semua periode): reconcile() + fungsi bersama belumCairItems (batch 29).
   const recon = await reconcile({ storeIds, ...ALL_TIME });
-  const belumItems = recon.items.filter((i) => onProsesGroupOf(i) === "BELUM_CAIR");
-  const lineInfo = new Map<string, { omzet: number; completedAt: Date | null }>();
+  const belumItems = belumCairItems(recon.items);
+  const omzetBy = new Map<string, number>();
   for (const part of chunk(belumItems.map((i) => i.orderSn), 1000)) {
     const lines = await prisma.order.findMany({
       where: { storeId: { in: storeIds }, orderSn: { in: part }, deletedAt: null },
-      select: { orderSn: true, grossOmzet: true, completedAt: true, storeId: true },
+      select: { orderSn: true, grossOmzet: true, storeId: true },
     });
     for (const l of lines) {
       const k = `${codeOf.get(l.storeId) ?? "-"}|${l.orderSn}`;
-      const cur = lineInfo.get(k) ?? { omzet: 0, completedAt: null };
-      cur.omzet += l.grossOmzet;
-      if (l.completedAt && (!cur.completedAt || l.completedAt > cur.completedAt)) cur.completedAt = l.completedAt;
-      lineInfo.set(k, cur);
+      omzetBy.set(k, (omzetBy.get(k) ?? 0) + l.grossOmzet);
     }
   }
   const belumCair: CekBelumCair[] = belumItems
     .filter((i) => i.orderCreatedAt)
     .map((i) => {
-      const info = lineInfo.get(`${i.storeCode}|${i.orderSn}`);
       return {
         orderSn: i.orderSn,
         storeCode: i.storeCode,
         productName: i.productName,
         status: String(i.status),
-        omzet: info?.omzet ?? 0,
+        omzet: omzetBy.get(`${i.storeCode}|${i.orderSn}`) ?? 0,
         orderCreatedAt: new Date(i.orderCreatedAt as string),
-        completedAt: info?.completedAt ?? null,
+        // completedAt dari reconcile() = Waktu Selesai terbaru antar baris (aturan sama dengan sebelumnya).
+        completedAt: i.completedAt ? new Date(i.completedAt) : null,
       };
     });
 

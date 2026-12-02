@@ -7,12 +7,21 @@ import { lineKey, variationFromRawRow } from "@/lib/uploadUpsert";
  * untuk Omzet / Uang Cair / Profit. File ini MURNI (tanpa Prisma) -- data diambil di cekKecocokanDb.ts.
  * Pemeriksaan yang memakai fungsi lama:
  *  1 Uang Cair     -> getUangCairPeriode / summarizeUangCair (sama dengan tab Uang Cair)
- *  2 Belum cair    -> reconcile() + onProsesGroupOf (sama dengan On Proses "Selesai, belum cair"), ageDays
+ *  2 Belum cair    -> reconcile() + belumCairItems (fungsi bersama batch 29 = On Proses "Selesai, belum cair"), ageDays
  *  3/4 (b)/(c)     -> aturan rincian (a)/(b)/(c) di uangCairPeriode.ts (entryDate, amount > 0, type ORDER)
  *  6 Baris dobel   -> lineKey + variationFromRawRow (identitas baris yang sama dengan upload idempoten)
  */
 export const STALE_DAYS = 45; // Selesai belum ada uangnya lebih lama dari ini -> Merah
 export const LIST_LIMIT = 50; // baris daftar per pemeriksaan (total sebenarnya tetap dikirim)
+/** T-013 batch 29: peringatan lonceng -- pesanan Selesai belum cair > STALE_DAYS (dipakai /api/alerts). */
+export function staleBelumCairAlert(stale: { count: number; estimasi: number }): { level: "warning"; title: string; detail: string } | null {
+  if (stale.count <= 0) return null;
+  return {
+    level: "warning",
+    title: `${stale.count.toLocaleString("id-ID")} pesanan Selesai lebih dari ${STALE_DAYS} hari belum ada uangnya`,
+    detail: `Estimasi Rp ${Math.round(stale.estimasi).toLocaleString("id-ID")}, belum masuk Uang Cair. Cek di tab Bulanan > Cek Kecocokan.`,
+  };
+}
 
 export type CekStatus = "ok" | "warn" | "bad";
 export type CekRow = {

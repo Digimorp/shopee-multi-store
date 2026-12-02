@@ -44,6 +44,8 @@ export type ReconItem = {
   flags: string[];
   releasedAt: string | null;
   orderCreatedAt: string | null;
+  /** T-013 batch 29: Waktu Pesanan Selesai terbaru dari baris pesanan (null untuk sisi income / belum selesai). */
+  completedAt?: string | null;
 };
 
 export type AdjustmentItem = {
@@ -310,6 +312,7 @@ export async function reconcile(f: ReconFilter): Promise<ReconResult> {
       flags,
       releasedAt: inc?.releasedAt ? inc.releasedAt.toISOString() : null,
       orderCreatedAt: g.orderCreatedAt.toISOString(),
+      completedAt: g.completedAt ? g.completedAt.toISOString() : null,
     });
   }
 

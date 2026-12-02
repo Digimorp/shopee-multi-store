@@ -97,3 +97,52 @@ export function buildOnProses(items: ReconLike[], omzetBySn: Map<string, number>
     rows,
   };
 }
+
+// ---------------------------------------------------------------------------
+// T-013 batch 29: SATU definisi "Selesai, belum cair" (pengganti "Uang Mengambang" berbasis status
+// PENDING_SETTLEMENT, yang tidak pernah terisi lagi sejak skema resmi Order.all). Dipakai Dashboard,
+// peringatan, tab Uang Cair, Per Toko, ekspor, Cek Kecocokan, dan On Proses. Jangan tulis ulang di tempat lain.
+// ---------------------------------------------------------------------------
+export type BelumCairLike = Pick<ReconLike, "orderSn" | "storeCode" | "status" | "category" | "side" | "orderCreatedAt"> & {
+  estimasi: number;
+  completedAt?: string | null;
+};
+
+/** Item reconcile() yang termasuk "Selesai, belum cair" (= On Proses grup BELUM_CAIR). */
+export const isBelumCair = (item: Pick<ReconLike, "status" | "category" | "side">) => onProsesGroupOf(item) === "BELUM_CAIR";
+export function belumCairItems<T extends Pick<ReconLike, "status" | "category" | "side">>(items: T[]): T[] {
+  return items.filter(isBelumCair);
+}
+/** Umur hari sejak Waktu Pesanan Selesai (fallback: waktu pesanan dibuat). */
+export function belumCairAgeDays(item: { completedAt?: string | null; orderCreatedAt: string | null }, now: Date): number {
+  const ref = item.completedAt ?? item.orderCreatedAt;
+  return ref ? ageDays(new Date(ref), now) : 0;
+}
+
+export type BelumCairTally = { count: number; estimasi: number };
+export type BelumCairSummary = BelumCairTally & {
+  byStore: Map<string, BelumCairTally>;
+  /** pesanan dengan umur > staleDays (hanya bila staleDays diberikan) */
+  stale: BelumCairTally;
+};
+/** Ringkasan "Selesai, belum cair": jumlah pesanan + estimasi uang (Rp), total dan per kode toko. */
+export function summarizeBelumCair(items: BelumCairLike[], opts: { now?: Date; staleDays?: number } = {}): BelumCairSummary {
+  const now = opts.now ?? new Date();
+  const out: BelumCairSummary = { count: 0, estimasi: 0, byStore: new Map(), stale: { count: 0, estimasi: 0 } };
+  for (const it of belumCairItems(items)) {
+    out.count++;
+    out.estimasi += it.estimasi;
+    const st = out.byStore.get(it.storeCode) ?? { count: 0, estimasi: 0 };
+    st.count++;
+    st.estimasi += it.estimasi;
+    out.byStore.set(it.storeCode, st);
+    if (opts.staleDays != null && belumCairAgeDays(it, now) > opts.staleDays) {
+      out.stale.count++;
+      out.stale.estimasi += it.estimasi;
+    }
+  }
+  return out;
+}
+export const BELUM_CAIR_LABEL = "Selesai, belum cair";
+export const BELUM_CAIR_ESTIMASI_NOTE = "Estimasi, belum masuk Uang Cair";
+

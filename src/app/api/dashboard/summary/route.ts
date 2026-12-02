@@ -8,6 +8,7 @@ import { reconcile, buildActualLookup, allocateActual } from "@/lib/reconciliati
 import { emptyTally, addProfitLine, emptyAgenTally, addAgenLine } from "@/lib/profit";
 import { getUangCairPeriode } from "@/lib/uangCairPeriodeDb";
 import { pickRincian } from "@/lib/uangCairPeriode";
+import { summarizeBelumCair } from "@/lib/onProses";
 
 export const GET = withPeriodError(async (req: NextRequest) => {
   const user = await getSessionUser();
@@ -18,14 +19,12 @@ export const GET = withPeriodError(async (req: NextRequest) => {
 
   const baseWhere = { storeId: { in: storeIds }, orderCreatedAt: { gte: from, lte: to }, deletedAt: null };
 
-  const [omzetBruto, uangMengambang, transit, profitLines, recon, uangCairPeriode] = await Promise.all([
+  // T-013 batch 29: agregat status PENDING_SETTLEMENT ("Uang Mengambang" lama) dihapus -- status itu tidak
+  // pernah terisi lagi sejak skema resmi, jadi selalu 0. Penggantinya summarizeBelumCair() di bawah.
+  const [omzetBruto, transit, profitLines, recon, uangCairPeriode] = await Promise.all([
     prisma.order.aggregate({
       where: { ...baseWhere, status: { not: OrderStatus.CANCEL } },
       _sum: { grossOmzet: true },
-    }),
-    prisma.order.aggregate({
-      where: { ...baseWhere, status: OrderStatus.PENDING_SETTLEMENT },
-      _sum: { netSettlement: true },
     }),
     prisma.order.aggregate({
       where: { ...baseWhere, status: OrderStatus.TRANSIT },
@@ -66,8 +65,6 @@ export const GET = withPeriodError(async (req: NextRequest) => {
   // menandai pesanan yang perlu dicek admin. Income non-pesanan (side "income") tidak masuk.
   let cair = 0;
   let cairCount = 0;
-  let belumCair = 0;
-  let belumCairCount = 0;
   let selisihAktual = 0;
   let selisihCount = 0;
   for (const it of recon.items) {
@@ -78,15 +75,16 @@ export const GET = withPeriodError(async (req: NextRequest) => {
         selisihAktual += it.aktual ?? 0;
         selisihCount++;
       }
-    } else if (it.category === "BELUM_KETEMU" && it.side === "order" && it.status === OrderStatus.SELESAI) {
-      belumCair += it.estimasi;
-      belumCairCount++;
     }
   }
+  // T-013 batch 29: "Selesai, belum cair" = fungsi bersama (sama dengan On Proses, Per Toko, peringatan,
+  // Cek Kecocokan); kini termasuk PENDING_SETTLEMENT lama. Rp = estimasi (belum masuk Uang Cair).
+  const { count: belumCairCount, estimasi: belumCair } = summarizeBelumCair(recon.items);
 
   return NextResponse.json({
     totalOmzetBruto: omzetBruto._sum.grossOmzet ?? 0,
-    uangMengambang: uangMengambang._sum.netSettlement ?? 0,
+    // Kompatibilitas: field lama diisi nilai yang sama dengan belumCair (bukan 0 palsu dari status).
+    uangMengambang: belumCair,
     barangTransit: transit._sum.netSettlement ?? 0,
     profitHpp: hpp.profitHpp,
     profitAgen: agen.profitAgen,

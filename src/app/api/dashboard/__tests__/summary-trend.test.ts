@@ -99,6 +99,17 @@ describe("GET /api/dashboard/summary", () => {
   });
 });
 
+describe("GET /api/dashboard/summary -- Selesai, belum cair (batch 29)", () => {
+  it("fungsi bersama: SN-C (Selesai) + SN-D (PENDING_SETTLEMENT lama) tanpa uang; uangMengambang = belumCair", async () => {
+    const body = await (await summaryGET(fakeReq("/api/dashboard/summary"))).json();
+    expect(body.belumCairCount).toBe(2);
+    expect(body.belumCair).toBe(18000 + 12000);
+    expect(body.uangMengambang).toBe(body.belumCair);
+    // agregat status PENDING_SETTLEMENT lama tidak dipanggil lagi
+    expect(orderAggregate.mock.calls.some((c: any[]) => c[0]?.where?.status === OrderStatus.PENDING_SETTLEMENT)).toBe(false);
+  });
+});
+
 describe("GET /api/dashboard/trend", () => {
   it("profit per tanggal tanpa baris HPP 0; tanpaHpp per tanggal & total", async () => {
     const body = await (await trendGET(fakeReq("/api/dashboard/trend"))).json();

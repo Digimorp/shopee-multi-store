@@ -4,9 +4,14 @@ import { getSessionUser } from "@/lib/rbac";
 import { resolveFilters } from "@/lib/queryFilters";
 import { withPeriodError } from "@/lib/periodError";
 import { OrderStatus } from "@prisma/client";
+import { reconcile } from "@/lib/reconciliation";
+import { summarizeBelumCair } from "@/lib/onProses";
+import { STALE_DAYS, staleBelumCairAlert } from "@/lib/cekKecocokan";
 
-// Ambang "uang mengambang" — bisa di-override lewat env, default Rp 5.000.000.
-const MENGAMBANG_THRESHOLD = Number(process.env.ALERT_MENGAMBANG_THRESHOLD ?? 5_000_000);
+// T-013 batch 29: peringatan "Uang mengambang" (status PENDING_SETTLEMENT, ambang Rp 5 juta /
+// ALERT_MENGAMBANG_THRESHOLD) diganti: pesanan "Selesai, belum cair" yang umurnya > STALE_DAYS sejak
+// Waktu Pesanan Selesai. Cakupan = SEMUA periode toko terpilih (sama dengan Cek Kecocokan pemeriksaan 2).
+const ALL_TIME = { from: new Date(Date.UTC(2000, 0, 1)), to: new Date(Date.UTC(2100, 0, 1)) };
 
 export type AlertItem = { level: "warning" | "info"; title: string; detail: string };
 
@@ -19,13 +24,10 @@ export const GET = withPeriodError(async (req: NextRequest) => {
 
   const where = { storeId: { in: storeIds }, orderCreatedAt: { gte: from, lte: to }, deletedAt: null };
 
-  const [returBelum, returTotal, mengambang] = await Promise.all([
+  const [returBelum, returTotal, recon] = await Promise.all([
     prisma.order.count({ where: { ...where, status: OrderStatus.RETUR, returCondition: null } }),
     prisma.order.count({ where: { ...where, status: OrderStatus.RETUR } }),
-    prisma.order.aggregate({
-      where: { ...where, status: OrderStatus.PENDING_SETTLEMENT },
-      _sum: { netSettlement: true },
-    }),
+    reconcile({ storeIds, ...ALL_TIME }),
   ]);
 
   const items: AlertItem[] = [];
@@ -44,14 +46,8 @@ export const GET = withPeriodError(async (req: NextRequest) => {
     });
   }
 
-  const mengambangTotal = mengambang._sum.netSettlement ?? 0;
-  if (mengambangTotal > MENGAMBANG_THRESHOLD) {
-    items.push({
-      level: "warning",
-      title: `Uang mengambang Rp ${Math.round(mengambangTotal).toLocaleString("id-ID")}`,
-      detail: `Di atas ambang Rp ${MENGAMBANG_THRESHOLD.toLocaleString("id-ID")}. Cek tab "Uang Mengambang" di Keuangan.`,
-    });
-  }
+  const stale = staleBelumCairAlert(summarizeBelumCair(recon.items, { staleDays: STALE_DAYS }).stale);
+  if (stale) items.push(stale);
 
   return NextResponse.json({ items, count: items.filter((i) => i.level === "warning").length });
 });

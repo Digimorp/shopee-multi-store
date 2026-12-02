@@ -1,5 +1,6 @@
 "use client";
 
+import { BELUM_CAIR_ESTIMASI_NOTE, BELUM_CAIR_LABEL } from "@/lib/onProses";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -143,16 +144,20 @@ export default function DashboardPage() {
   const isOwner = sessionUser?.role === "OWNER";
 
   // Baris angka ringkas (angka & keterangan yang sudah ada, tanpa perbandingan periode lalu).
-  const kpis: { icon: string; label: string; value: string; href?: string; hrefLabel?: string }[] = [
+  const kpis: { icon: string; label: string; value: string; href?: string; hrefLabel?: string; sub?: string }[] = [
     { icon: "wallet", label: "Uang Cair", value: rp(summary?.uangCairPeriode?.total) },
     { icon: "trendingUp", label: "Omzet Pesanan", value: rp(summary?.totalOmzetBruto) },
     { icon: "check", label: "Pesanan cair", value: summary ? formatNumber(summary.cairCount ?? 0) : "-" },
     {
       icon: "hourglass",
-      label: "Belum cair",
+      // T-013 batch 29: definisi bersama "Selesai, belum cair" (pengganti "Uang Mengambang").
+      label: BELUM_CAIR_LABEL,
       value: summary ? `${formatNumber(summary.belumCairCount ?? 0)} pesanan` : "-",
       href: hrefWithFilter("/on-proses", searchParams),
       hrefLabel: "Lihat On Proses",
+      sub: summary
+        ? `${BELUM_CAIR_ESTIMASI_NOTE}: ${rp(summary.belumCair)} · Periode ini · semua periode di menu On Proses`
+        : undefined,
     },
   ];
 
@@ -175,6 +180,7 @@ export default function DashboardPage() {
                 k.label
               )}
             </dt>
+            {k.sub && <p className="mt-0.5 break-words text-xs text-muted-deep">{k.sub}</p>}
           </div>
         </div>
       ))}
