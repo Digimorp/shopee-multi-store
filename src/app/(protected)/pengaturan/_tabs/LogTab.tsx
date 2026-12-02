@@ -5,6 +5,19 @@ import DataTable from "@/components/DataTable";
 
 const ENTITY_TYPES = ["Order", "IncomeImport", "Product", "User", "Store", "StatusMapping"] as const;
 
+/**
+ * T-013 batch 28 B: teks panjang (Data, Alasan) dibungkus maks 2 baris, isi penuh di tooltip (title)
+ * dan di panel "Lihat" (detail). Isi data audit tidak diubah.
+ */
+export function LogTextCell({ text }: { text: string | null | undefined }) {
+  if (!text) return <span className="text-muted">—</span>;
+  return (
+    <span className="line-clamp-2 block min-w-[120px] max-w-[240px] whitespace-normal break-words" title={text}>
+      {text}
+    </span>
+  );
+}
+
 function formatDateTime(d: string) {
   return new Date(d).toLocaleString("id-ID", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
@@ -90,9 +103,9 @@ export default function AuditLogPage() {
             </span>
           ) },
           { header: "Tabel", render: (r) => r.entityType },
-          { header: "Data", render: (r) => <span className="max-w-[160px] truncate block">{r.entityLabel}</span> },
+          { header: "Data", render: (r) => <LogTextCell text={r.entityLabel} /> },
           { header: "Oleh", render: (r) => `${r.actorName} (${r.actorRole === "OWNER" ? "Owner" : "Admin Toko"})` },
-          { header: "Alasan", render: (r) => r.reason ?? <span className="text-muted">—</span> },
+          { header: "Alasan", render: (r) => <LogTextCell text={r.reason} /> },
           {
             header: "Detail",
             render: (r) => (
@@ -111,15 +124,25 @@ export default function AuditLogPage() {
             if (!r) return null;
             return (
               <div className="grid gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2 space-y-1 text-sm">
+                  <p className="break-words">
+                    <span className="text-xs font-semibold text-muted">Data: </span>
+                    {r.entityLabel || "-"}
+                  </p>
+                  <p className="break-words">
+                    <span className="text-xs font-semibold text-muted">Alasan: </span>
+                    {r.reason || "-"}
+                  </p>
+                </div>
                 <div>
                   <p className="mb-1 text-xs font-semibold text-muted">Sebelum</p>
-                  <pre className="max-h-60 overflow-auto rounded-xl bg-gray-50 p-3 text-xs text-gray-600">
+                  <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-gray-50 p-3 text-xs text-gray-600">
                     {r.before ? JSON.stringify(r.before, null, 2) : "-"}
                   </pre>
                 </div>
                 <div>
                   <p className="mb-1 text-xs font-semibold text-muted">Sesudah</p>
-                  <pre className="max-h-60 overflow-auto rounded-xl bg-gray-50 p-3 text-xs text-gray-600">
+                  <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-gray-50 p-3 text-xs text-gray-600">
                     {r.after ? JSON.stringify(r.after, null, 2) : "-"}
                   </pre>
                 </div>
