@@ -41,3 +41,41 @@ export function convertLegacyRange(params: URLSearchParams, cutoffDay = 25): URL
   }
   return next;
 }
+
+// ---------------------------------------------------------------------------
+// T-013 batch 26: dropdown periode TopBar hanya berisi periode yang SUDAH ADA DATA
+// (GET /api/periods/available), ditambah periode berjalan dan periode di ?period= URL.
+// PERIOD_OPTIONS di atas tetap dipakai form Upload (batch 25) -- tidak diubah.
+// ---------------------------------------------------------------------------
+export const NO_PERIOD_DATA_NOTE = "Belum ada data. Upload dulu di menu Upload Data.";
+
+export type AvailablePeriodOption = { month: string; periodKey?: string; locked: boolean };
+export type PeriodOption = { month: string; label: string; locked: boolean };
+
+/**
+ * Pilihan dropdown: periode berdata (null = belum dimuat) + periode berjalan + periode URL, tanpa duplikat,
+ * terbaru di atas. Kosong total -> hanya periode berjalan (dan periode URL yang sedang dipilih) + keterangan.
+ */
+export function buildPeriodOptions(args: {
+  available: AvailablePeriodOption[] | null;
+  current: string;
+  urlPeriod: string | null;
+  cutoffDay: number;
+}): { options: PeriodOption[]; empty: boolean } {
+  const { available, current, urlPeriod, cutoffDay } = args;
+  const locked = new Map((available ?? []).map((p) => [p.month, p.locked]));
+  const months = new Set<string>((available ?? []).map((p) => p.month));
+  months.add(current);
+  if (urlPeriod) months.add(urlPeriod);
+  const options = [...months]
+    .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))
+    .map((month) => {
+      const isLocked = locked.get(month) === true;
+      return {
+        month,
+        locked: isLocked,
+        label: `${formatPeriodRange(month, cutoffDay)}${month === current ? " (berjalan)" : ""}${isLocked ? " · terkunci" : ""}`,
+      };
+    });
+  return { options, empty: available != null && available.length === 0 };
+}

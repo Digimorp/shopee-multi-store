@@ -11,17 +11,15 @@ import BrandLogo from "@/components/BrandLogo";
 import TopNavTabs from "@/components/TopNavTabs";
 import { menuForRole, hrefWithFilter, isNavActive } from "@/components/navConfig";
 import { useCutoffDay } from "@/components/StoreChips";
-import { PERIOD_OPTIONS, convertLegacyRange, formatPeriodRange } from "@/lib/periodPicker";
+import {
+  NO_PERIOD_DATA_NOTE,
+  buildPeriodOptions,
+  convertLegacyRange,
+  type AvailablePeriodOption,
+} from "@/lib/periodPicker";
 
 const PERIOD_PARAM = /^\d{4}-(0[1-9]|1[0-2])$/;
 const INVALID_PERIOD = "__invalid-period";
-
-/** "2027-01" mundur n bulan -> "2026-11" dst. */
-function shiftMonth(ym: string, n: number): string {
-  const [y, m] = ym.split("-").map(Number);
-  const idx = y * 12 + (m - 1) - n;
-  return `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}`;
-}
 
 function Skeleton({ className = "" }: { className?: string }) {
   return <span className={`inline-block animate-pulse rounded-full bg-white/60 ${className}`} />;
@@ -64,11 +62,29 @@ export default function TopBar() {
   // Keterangan dasar tanggal periode kini ada di bawah judul halaman (PageHeader), bukan di sini.
   const periodApplies = !isNavActive(pathname, "/on-proses");
 
-  const monthOptions = currentMonth ? Array.from({ length: PERIOD_OPTIONS }, (_, i) => shiftMonth(currentMonth, i)) : [];
-  // T-013 batch 16: 12 periode terakhir, terbaru di atas. Link ke periode yang lebih lama tetap tampil sebagai pilihan, tidak dipaksa ganti.
-  if (periodParam && PERIOD_PARAM.test(periodParam) && !monthOptions.includes(periodParam)) monthOptions.push(periodParam);
-  // Nama periode = rentang tanggal (bukan nama bulan); periode yang sedang berjalan diberi "(berjalan)".
-  const monthLabel = (m: string) => `${formatPeriodRange(m, cutoffDay ?? 25)}${m === currentMonth ? " (berjalan)" : ""}`;
+  // T-013 batch 26: pilihan = periode yang SUDAH ADA DATA (cakupan toko sesi) + periode berjalan + periode URL
+  // (link lama tidak dipaksa ganti). Dimuat ulang saat pindah halaman supaya periode dari upload baru langsung
+  // muncul; daftar lama tetap tampil selama memuat (tidak berkedip). Label: rentang tanggal, "(berjalan)",
+  // " · terkunci". Default tanpa ?period= tetap periode berjalan (server tidak diubah).
+  const [available, setAvailable] = useState<AvailablePeriodOption[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/periods/available", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => alive && d && Array.isArray(d.periods) && setAvailable(d.periods))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [pathname]);
+  const { options: monthOptions, empty: noPeriodData } = currentMonth
+    ? buildPeriodOptions({
+        available,
+        current: currentMonth,
+        urlPeriod: periodParam && PERIOD_PARAM.test(periodParam) ? periodParam : null,
+        cutoffDay: cutoffDay ?? 25,
+      })
+    : { options: [], empty: false };
 
   function pushParams(params: URLSearchParams) {
     if (!params.get("storeId")) params.set("storeId", storeId);
@@ -140,7 +156,7 @@ export default function TopBar() {
       />
 
       {/* Chip periode: satu pemilih Periode (bulan) beserta rentang aslinya. */}
-      <div className="order-4 flex min-w-0 max-w-full items-center min-[820px]:order-3">
+      <div className="order-4 flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 min-[820px]:order-3">
         {!periodApplies ? (
           <span className="chip font-semibold text-muted">Semua periode</span>
         ) : selectedPeriod == null ? (
@@ -159,9 +175,9 @@ export default function TopBar() {
                   Periode tidak valid: {periodParam}
                 </option>
               )}
-              {monthOptions.map((m) => (
-                <option key={m} value={m}>
-                  {monthLabel(m)}
+              {monthOptions.map((o) => (
+                <option key={o.month} value={o.month}>
+                  {o.label}
                 </option>
               ))}
             </select>
@@ -172,6 +188,11 @@ export default function TopBar() {
             />
           </label>
         )}
+        {periodApplies && selectedPeriod != null && noPeriodData ? (
+          <span className="text-xs text-muted" data-no-period-data>
+            {NO_PERIOD_DATA_NOTE}
+          </span>
+        ) : null}
       </div>
 
       <div className="order-2 ml-auto flex items-center gap-2 min-[820px]:order-4 min-[820px]:ml-0">
