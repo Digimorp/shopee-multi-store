@@ -43,10 +43,11 @@ describe("menu per peran", () => {
 
 describe("tab", () => {
   it("Bulanan: urutan Rekap..Profit, default Rekap; Pengaturan default Toko", () => {
-    expect(BULANAN_TABS.map((t) => t.key)).toEqual(["rekap", "uang-cair", "per-toko", "retur", "profit"]);
+    expect(BULANAN_TABS.map((t) => t.key)).toEqual(["rekap", "uang-cair", "per-toko", "retur", "profit", "cek"]);
     expect(pickTab(BULANAN_TABS, null)).toBe("rekap");
     expect(pickTab(BULANAN_TABS, "ngawur")).toBe("rekap");
     expect(pickTab(BULANAN_TABS, "profit")).toBe("profit");
+    expect(pickTab(BULANAN_TABS, "cek")).toBe("cek");
     expect(PENGATURAN_TABS.map((t) => t.label)).toEqual(["Toko", "Produk & HPP", "User", "Aturan", "Log Aktivitas"]);
     expect(pickTab(PENGATURAN_TABS, undefined)).toBe("toko");
   });

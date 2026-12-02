@@ -27,6 +27,7 @@ export const BULANAN_TABS: TabDef[] = [
   { key: "per-toko", label: "Per Toko" },
   { key: "retur", label: "Retur & Batal" },
   { key: "profit", label: "Profit & Barang Keluar" },
+  { key: "cek", label: "Cek Kecocokan" }, // T-013 batch 27
 ];
 
 /**

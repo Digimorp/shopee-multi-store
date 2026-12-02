@@ -11,6 +11,7 @@ import UangCairTab from "./_tabs/UangCairTab";
 import PerTokoTab from "./_tabs/PerTokoTab";
 import ReturTab from "./_tabs/ReturTab";
 import ProfitTab from "./_tabs/ProfitTab";
+import CekTab from "./_tabs/CekTab";
 
 // T-013 batch 15 (bagian B): halaman induk Bulanan. Isi tiap tab = halaman lama apa adanya (dipindah
 // ke _tabs/, logika tidak ditulis ulang). Semua tab mengikuti filter Periode + Toko di TopBar.
@@ -20,6 +21,7 @@ const CONTENT: Record<string, () => JSX.Element> = {
   "per-toko": PerTokoTab,
   retur: ReturTab,
   profit: ProfitTab,
+  cek: CekTab,
 };
 
 export default function BulananPage() {
