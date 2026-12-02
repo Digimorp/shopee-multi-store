@@ -24,7 +24,18 @@ vi.mock("@/lib/prisma", () => ({
     store: { findMany: async (a: any) => STORES.filter((s) => !a?.where?.id?.in || a.where.id.in.includes(s.id)) },
     periodSetting: { findFirst: async () => ({ cutoffDay: 25 }) },
     order: {
-      findMany: async () => [],
+      // batch 30: baris Order milik No. Pesanan yang diminta (dipakai /api/reports/cashflow?tab=pending).
+      findMany: async (a: any) =>
+        a?.where?.orderSn?.in
+          ? RECON_FIXTURE.filter((i) => i.side !== "income" && a.where.orderSn.in.includes(i.orderSn)).map((i) => ({
+              orderSn: i.orderSn,
+              grossOmzet: i.estimasi,
+              netSettlement: i.estimasi,
+              adminFee: 0,
+              orderCreatedAt: new Date(i.orderCreatedAt as string),
+              store: { code: i.storeCode, name: i.storeCode },
+            }))
+          : [],
       aggregate: async () => ({ _sum: { grossOmzet: 0, netSettlement: 0, qty: 0 }, _count: { _all: 0 } }),
       groupBy: async () => [],
       count: async () => 0,
@@ -41,6 +52,7 @@ import { GET as reconGET } from "@/app/api/reconciliation/route";
 import { GET as onProsesGET } from "@/app/api/on-proses/route";
 import { GET as cekGET } from "@/app/api/cek-kecocokan/route";
 import { GET as alertsGET } from "@/app/api/alerts/route";
+import { GET as cashflowGET } from "@/app/api/reports/cashflow/route";
 import { invalidateAlertsCache } from "@/lib/alertsCache";
 import { datasetCashflow } from "@/lib/reports";
 import BelumCairList from "@/app/(protected)/bulanan/_tabs/BelumCairList";
@@ -75,6 +87,12 @@ describe("jumlah belum cair identik di semua titik (fixture: 3 pesanan, Rp 165.0
     expect(ds.title).toBe("Cashflow - Selesai, belum cair");
     expect(ds.rows.map((r: any) => r.noPesanan).sort()).toEqual(["A1", "A2", "B1"]);
 
+    // batch 30: /api/reports/cashflow?tab=pending = definisi bersama (dulu status PENDING_SETTLEMENT saja).
+    const cf = await json(cashflowGET(req("/api/reports/cashflow", "period=2026-10&tab=pending")));
+    expect(cf.summary.orderCount).toBe(3);
+    expect(cf.summary.totalNet).toBe(165000);
+    expect([...new Set(cf.orders.map((o: any) => o.orderSn))].sort()).toEqual(["A1", "A2", "B1"]);
+
     const perToko = await json(perTokoGET(req("/api/reports/store-performance")));
     const byCode = Object.fromEntries(perToko.rows.map((r: any) => [r.toko.slice(0, 3), [r.belumCairCount, r.belumCair]]));
     expect(byCode).toEqual({ T01: [2, 125000], T02: [1, 40000] });
@@ -96,6 +114,7 @@ describe("akses: Admin hanya tokonya di semua titik; tanpa login 401", () => {
     ["/api/reconciliation", reconGET, "period=2026-10"],
     ["/api/on-proses", onProsesGET, ""],
     ["/api/cek-kecocokan", cekGET, "period=2026-10"],
+    ["/api/reports/cashflow", cashflowGET, "period=2026-10&tab=pending"],
   ];
   it.each(points)("%s", async (path, GET, qs) => {
     getSessionUser.mockResolvedValue(null);
