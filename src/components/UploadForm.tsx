@@ -1,5 +1,6 @@
 "use client";
 
+import { emitAppEvent, PERIODS_CHANGED, uploadChangedPeriods } from "@/lib/appEvents";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -217,6 +218,7 @@ export default function UploadForm({ stores, onDone }: { stores: StoreOption[]; 
     }
     setLoading(false);
     setInputKey((k) => k + 1); // pilih file lagi (termasuk file yang sama) untuk upload berikutnya
+    if (uploadChangedPeriods(done)) emitAppEvent(PERIODS_CHANGED); // batch 28 A: sekali per klik
     onDone?.();
   }
 

@@ -11,6 +11,7 @@ import BrandLogo from "@/components/BrandLogo";
 import TopNavTabs from "@/components/TopNavTabs";
 import { menuForRole, hrefWithFilter, isNavActive } from "@/components/navConfig";
 import { useCutoffDay } from "@/components/StoreChips";
+import { onAppEvent, PERIODS_CHANGED } from "@/lib/appEvents";
 import {
   NO_PERIOD_DATA_NOTE,
   buildPeriodOptions,
@@ -67,6 +68,10 @@ export default function TopBar() {
   // muncul; daftar lama tetap tampil selama memuat (tidak berkedip). Label: rentang tanggal, "(berjalan)",
   // " · terkunci". Default tanpa ?period= tetap periode berjalan (server tidak diubah).
   const [available, setAvailable] = useState<AvailablePeriodOption[] | null>(null);
+  // T-013 batch 28 A: upload sukses / hapus import uang -> muat ulang SEKALI tanpa pindah halaman.
+  // Periode terpilih (URL) tidak diubah; hanya daftar pilihan yang diperbarui.
+  const [periodsVersion, setPeriodsVersion] = useState(0);
+  useEffect(() => onAppEvent(PERIODS_CHANGED, () => setPeriodsVersion((v) => v + 1)), []);
   useEffect(() => {
     let alive = true;
     fetch("/api/periods/available", { cache: "no-store" })
@@ -76,7 +81,7 @@ export default function TopBar() {
     return () => {
       alive = false;
     };
-  }, [pathname]);
+  }, [pathname, periodsVersion]);
   const { options: monthOptions, empty: noPeriodData } = currentMonth
     ? buildPeriodOptions({
         available,

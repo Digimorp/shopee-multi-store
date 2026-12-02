@@ -1,5 +1,6 @@
 "use client";
 
+import { emitAppEvent, PERIODS_CHANGED } from "@/lib/appEvents";
 import { useEffect, useState } from "react";
 import PageHeader from "@/components/PageHeader";
 import UploadForm from "@/components/UploadForm";
@@ -56,6 +57,7 @@ export default function InputPage() {
     setDeleting(null);
     setNeedsReason(false);
     loadLogs();
+    emitAppEvent(PERIODS_CHANGED); // batch 28 A: daftar periode TopBar ikut segar
   }
 
   return (
