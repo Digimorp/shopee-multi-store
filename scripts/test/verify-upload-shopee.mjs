@@ -92,7 +92,14 @@ for (const o of all.sort((a, b) => a.orderSn.localeCompare(b.orderSn))) {
 
 // ---- cek agregat dashboard ----
 const sum = await (await fetch(`${BASE}/api/dashboard/summary?${P}`, { headers: { cookie: ck() } })).json();
-const expSum = { totalOmzetBruto: 670000, uangCair: 176000, uangMengambang: 138000, barangTransit: 276000, profitHpp: 107000, profitAgen: 38500 };
+// T-013 batch 31: uangMengambang kini = belumCair (definisi bersama batch 29: item reconcile() BELUM_KETEMU
+// sisi pesanan, Rp = estimasi = jumlah netSettlement per No. Pesanan). Skrip ini TIDAK mengupload file
+// Income/Uang Cair, jadi tidak ada pesanan yang MATCH/SELISIH -> semua pesanan SELESAI + PENDING_SETTLEMENT
+// adalah "Selesai, belum cair"; TRANSIT/RETUR = N/A, CANCEL tidak ikut reconcile():
+//   2409150ABCD01 SELESAI 66.000 + 2409160ABCD02 PENDING_SETTLEMENT 138.000 + 2409200ABCD06 SELESAI 110.000
+//   = 314.000 (3 pesanan). Dulu 138.000 = status PENDING_SETTLEMENT saja (definisi lama).
+// Catatan: ekspektasi lain (uangCair dll.) belum ditinjau ulang di batch 31.
+const expSum = { totalOmzetBruto: 670000, uangCair: 176000, uangMengambang: 314000, belumCair: 314000, belumCairCount: 3, barangTransit: 276000, profitHpp: 107000, profitAgen: 38500 };
 console.log("\n=== agregat dashboard/summary ===");
 for (const k of Object.keys(expSum)) {
   const ok = sum[k] === expSum[k];
