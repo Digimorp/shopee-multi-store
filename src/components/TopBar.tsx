@@ -139,10 +139,14 @@ export default function TopBar() {
     };
   }, [accountOpen]);
 
-  // T-013 batch 18 (Kaca Lembut). >= 820px: logo | pil menu | chip periode, lonceng, avatar (satu baris).
+  // T-013 batch 18 (Kaca Lembut). >= 1280px: logo | pil menu | chip periode, lonceng, avatar (satu baris).
+  // T-013 batch 32: 820-1279px: baris 1 logo | 5 pil menu | lonceng | avatar (jarak 8px, pil padding 12px);
+  //   baris 2 chip periode (+ keterangan) rata kiri selebar isinya. Perkiraan 820px (scrollbar 17px):
+  //   isi 820-17-48 = 755; logo 83 + lonceng/avatar 96 + 2 jarak 16 -> sisa ~560 untuk menu;
+  //   5 pil butuh ~514 (teks ~386 + 5x24 padding + 8 jalur). Admin Toko (4 menu) lebih lega.
   // < 820px: baris 1 logo + lonceng + avatar; baris 2 pil menu (geser horizontal); baris 3 chip periode.
   return (
-    <header className="relative z-20 flex flex-wrap items-center gap-3 px-4 pb-4 pt-4 sm:px-6">
+    <header className="relative z-20 flex flex-wrap items-center gap-3 px-4 pb-4 pt-4 sm:px-6 min-[820px]:max-[1279px]:gap-x-2">
       <Link
         href={withQs("/dashboard")}
         aria-label="Aplikasi Marketplace — ke Dashboard"
@@ -161,7 +165,7 @@ export default function TopBar() {
       />
 
       {/* Chip periode: satu pemilih Periode (bulan) beserta rentang aslinya. */}
-      <div className="order-4 flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 min-[820px]:order-3">
+      <div className="order-4 flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 min-[820px]:order-5 min-[820px]:w-full min-[1280px]:order-3 min-[1280px]:w-auto">
         {!periodApplies ? (
           <span className="chip font-semibold text-muted">Semua periode</span>
         ) : selectedPeriod == null ? (

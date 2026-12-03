@@ -7,9 +7,10 @@ import SlidingTabs, { type SlidingTabItem } from "@/components/SlidingTabs";
 import { Icon } from "@/components/icons";
 import { fitTabs } from "@/lib/fitTabs";
 
-// Class ukuran tab SAMA dengan SlidingTabs size "md" (ITEM_BASE + SIZE.md) supaya hasil ukur = lebar asli.
+// Class ukuran tab SAMA dengan SlidingTabs size "nav" (ITEM_BASE + SIZE.nav) supaya hasil ukur = lebar asli.
+// T-013 batch 32: padding samping 12px di 820-1279px (16px di luar rentang itu, seperti sebelumnya).
 const TAB_CLS =
-  "inline-flex items-center justify-center whitespace-nowrap rounded-full text-center font-semibold min-h-11 px-4 py-2.5 text-sm";
+  "inline-flex items-center justify-center whitespace-nowrap rounded-full text-center font-semibold min-h-11 px-4 py-2.5 text-sm min-[820px]:max-[1279px]:px-3";
 // T-013 batch 18: di bawah 820px (HP) semua pil tampil dan bisa digeser horizontal -- tanpa "Lainnya".
 const SCROLL_BELOW = 820;
 const MORE_LABEL = "Lainnya";
@@ -112,6 +113,7 @@ export default function TopNavTabs({
         items={shown}
         activeKey={overflowActive ? null : activeKey}
         variant="nav"
+        size="nav"
         className="min-w-0"
       />
 

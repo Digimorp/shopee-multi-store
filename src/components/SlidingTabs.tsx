@@ -14,7 +14,7 @@ type Props = {
   /** Dipanggil untuk item TANPA href (mode toggle, bukan navigasi). */
   onSelect?: (key: string) => void;
   ariaLabel: string;
-  size?: "md" | "sm";
+  size?: keyof typeof SIZE;
   /**
    * T-013 batch 18 (Kaca Lembut):
    *  - nav     = menu utama: jalur kaca, pil aktif hitam teks putih.
@@ -32,7 +32,13 @@ const HIDDEN = "inset(50% 50% 50% 50% round 999px)";
 
 const ITEM_BASE = "inline-flex items-center justify-center whitespace-nowrap rounded-full text-center font-semibold";
 // Target sentuh >= 44px (min-h-11) di semua ukuran.
-const SIZE = { md: "min-h-11 px-4 py-2.5 text-sm", sm: "min-h-11 px-3.5 py-2.5 text-sm" } as const;
+// T-013 batch 32: "nav" = md, tapi padding samping 12px (bukan 16px) di 820-1279px supaya 5 menu muat
+// tanpa "Lainnya" setelah chip periode pindah ke baris kedua. Teks tetap 14px.
+const SIZE = {
+  md: "min-h-11 px-4 py-2.5 text-sm",
+  sm: "min-h-11 px-3.5 py-2.5 text-sm",
+  nav: "min-h-11 px-4 py-2.5 text-sm min-[820px]:max-[1279px]:px-3",
+} as const;
 
 const VARIANT = {
   nav: { track: "glass rounded-full p-1", idle: "text-muted hover:text-ink", pill: "bg-pill text-white", pillItem: "" },
