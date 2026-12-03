@@ -16,6 +16,11 @@ export const ON_PROSES_GROUP_LABEL: Record<OnProsesGroupKey, string> = {
 };
 export type AgeBucket = "0-3" | "4-7" | ">7";
 export const AGE_BUCKETS: AgeBucket[] = ["0-3", "4-7", ">7"];
+/** Keterangan acuan umur per grup (batch 31). */
+export const ON_PROSES_AGE_NOTE: Record<OnProsesGroupKey, string | null> = {
+  DIKIRIM: null,
+  BELUM_CAIR: "umur sejak pesanan Selesai",
+};
 
 /** Bagian ReconItem (src/lib/reconciliation.ts) yang dipakai di sini. */
 export type ReconLike = {
@@ -26,6 +31,8 @@ export type ReconLike = {
   category: string;
   side: string;
   orderCreatedAt: string | null;
+  /** Waktu Pesanan Selesai terbaru (dari reconcile(), batch 29). */
+  completedAt?: string | null;
 };
 export type OnProsesRow = {
   orderSn: string;
@@ -45,7 +52,7 @@ export type OnProsesResult = {
 };
 
 const DAY = 86_400_000;
-/** Umur = hari penuh sejak pesanan dibuat (0 = kurang dari 24 jam). */
+/** Umur = hari penuh sejak tanggal acuan (0 = kurang dari 24 jam). */
 export const ageDays = (created: Date, now: Date) => Math.max(0, Math.floor((now.getTime() - created.getTime()) / DAY));
 export const ageBucket = (days: number): AgeBucket => (days <= 3 ? "0-3" : days <= 7 ? "4-7" : ">7");
 
@@ -66,7 +73,9 @@ export function buildOnProses(items: ReconLike[], omzetBySn: Map<string, number>
   for (const it of items) {
     const group = onProsesGroupOf(it);
     if (!group || !it.orderCreatedAt) continue;
-    const days = ageDays(new Date(it.orderCreatedAt), now);
+    // T-013 batch 31: BELUM_CAIR = umur sejak pesanan Selesai (fungsi bersama belumCairAgeDays, sama dengan
+    // sub-tab Uang Cair / peringatan / Cek Kecocokan); DIKIRIM tetap sejak pesanan dibuat.
+    const days = group === "BELUM_CAIR" ? belumCairAgeDays(it, now) : ageDays(new Date(it.orderCreatedAt), now);
     rows.push({
       orderSn: it.orderSn,
       orderCreatedAt: it.orderCreatedAt,

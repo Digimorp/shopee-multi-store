@@ -56,6 +56,7 @@ import { GET as cashflowGET } from "@/app/api/reports/cashflow/route";
 import { invalidateAlertsCache } from "@/lib/alertsCache";
 import { datasetCashflow } from "@/lib/reports";
 import BelumCairList from "@/app/(protected)/bulanan/_tabs/BelumCairList";
+import { belumCairRows } from "@/lib/onProses";
 
 const OWNER = { id: "o", role: "OWNER", storeIds: [] };
 const ADMIN_A = { id: "a", role: "ADMIN_TOKO", storeIds: ["s1"] };
@@ -140,5 +141,20 @@ describe("satu reconcile() per permintaan", () => {
     reconcile.mockClear();
     expect((await GET(req("/x"))).status).toBe(200);
     expect(reconcile).toHaveBeenCalledTimes(1);
+  });
+});
+
+// T-013 batch 31: umur pesanan "Selesai, belum cair" sama di On Proses, sub-tab Uang Cair, dan Cek Kecocokan.
+describe("umur belum cair identik di On Proses, sub-tab, Cek Kecocokan", () => {
+  it("per No. Pesanan", async () => {
+    const op = await json(onProsesGET(req("/api/on-proses", "")));
+    const cek = await json(cekGET(req("/api/cek-kecocokan")));
+    const recon = await json(reconGET(req("/api/reconciliation")));
+    const sub = Object.fromEntries(belumCairRows(recon.items).map((r) => [r.orderSn, r.ageDays]));
+    const opAge = Object.fromEntries(op.rows.filter((r: any) => r.group === "BELUM_CAIR").map((r: any) => [r.orderSn, r.ageDays]));
+    const cekAge = Object.fromEntries(cek.checks.find((c: any) => c.key === "belum-cair").rows.map((r: any) => [r.orderSn, r.ageDays]));
+    expect(Object.keys(sub).sort()).toEqual(["A1", "A2", "B1"]);
+    expect(opAge).toEqual(sub);
+    expect(cekAge).toEqual(sub);
   });
 });

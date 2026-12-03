@@ -11,6 +11,7 @@ import {
   AGE_BUCKETS,
   ON_PROSES_GROUPS,
   ON_PROSES_GROUP_LABEL,
+  ON_PROSES_AGE_NOTE,
   type OnProsesResult,
   type OnProsesRow,
 } from "@/lib/onProses";
@@ -88,7 +89,12 @@ export default function OnProsesPage() {
           <div className="grid gap-2 sm:grid-cols-2">
             {ON_PROSES_GROUPS.map((st) => (
               <div key={st}>
-                <h2 className="mb-2 text-base font-bold text-ink">{STATUS_LABEL[st]}</h2>
+                <h2 className="mb-2 text-base font-bold text-ink">
+                  {STATUS_LABEL[st]}
+                  {ON_PROSES_AGE_NOTE[st] && (
+                    <span className="ml-2 text-xs font-normal text-muted">({ON_PROSES_AGE_NOTE[st]})</span>
+                  )}
+                </h2>
                 <div className="flex flex-wrap gap-2">
                   {AGE_BUCKETS.map((b) => {
                     const g = data.groups.find((x) => x.group === st && x.bucket === b);
